@@ -76,6 +76,26 @@ IMAGE_POOL_SIZE = 200
 TEGRASTATS = "tegrastats"
 BENCHMARK_SEED = 7
 TEGRASTATS_INTERVAL_MS = 200
+# How long a sampler child may take to exit after a terminate, and again after a kill, before stop goes on without it.
+SAMPLER_STOP_TIMEOUT_S = 5.0
+
+
+def end_sampler(process: subprocess.Popen) -> bool:
+    """Terminate a sampler child and wait for it, bounded: a child that ignores the terminate is killed, and one that
+    outlives the kill is left, so the caller's cleanup still runs. Return whether the child has exited. Only the
+    samplers call it, outside the timed loop."""
+    process.terminate()
+    try:
+        process.wait(timeout=SAMPLER_STOP_TIMEOUT_S)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        try:
+            process.wait(timeout=SAMPLER_STOP_TIMEOUT_S)
+        except subprocess.TimeoutExpired:
+            return False
+    return True
+
+
 BASELINE_SAMPLE_S = 3.0
 PERCENTILES = (50, 90, 99)
 KIB_PER_MIB = 1024.0
@@ -98,6 +118,7 @@ class TegrastatsSampler:
         self.lines: list[str] = []
         self.process: subprocess.Popen | None = None
         self.thread: threading.Thread | None = None
+        self.stuck = False
 
     def start(self) -> None:
         try:
@@ -119,9 +140,10 @@ class TegrastatsSampler:
 
     def stop(self) -> None:
         if self.process is not None:
-            self.process.terminate()
-            self.process.wait()
-            self.thread.join()
+            exited = end_sampler(self.process)
+            self.thread.join(timeout=SAMPLER_STOP_TIMEOUT_S)
+            # A child or reader still running could still add lines, so the readings are not taken as whole.
+            self.stuck = not exited or self.thread.is_alive()
 
     def values(self, pattern: re.Pattern[str]) -> list[int]:
         return tegrastats_values(self.lines, pattern)
@@ -154,6 +176,7 @@ class ClockSampler:
         self.unreadable = [0 for _ in self.cur_files]
         self.process: subprocess.Popen | None = None
         self.output = None
+        self.stuck = False
 
     def start(self) -> None:
         self.output = tempfile.TemporaryFile(mode="w+")
@@ -169,8 +192,7 @@ class ClockSampler:
 
     def stop(self) -> None:
         if self.process is not None:
-            self.process.terminate()
-            self.process.wait()
+            self.stuck = not end_sampler(self.process)
         if self.output is not None:
             self.output.seek(0)
             self.add_lines(self.output.read().splitlines())
@@ -500,6 +522,10 @@ def main(argv: list[str] | None = None) -> int:
                 sampler.stop()
         finally:
             release_backend(backend)
+        if any(getattr(part, "stuck", False) for part in (baseline, sampler, clock)):
+            # A sampler that did not stop may still be writing its readings: stop with one line and write no log.
+            print("benchmark: error: a sampler process did not stop; no log written", file=sys.stderr)
+            raise SystemExit(2)
         gpu_clock, cpu_clocks = clock_records(clock)
 
         power_samples = len(sampler.values(VDD_IN_PATTERN))

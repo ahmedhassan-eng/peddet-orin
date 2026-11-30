@@ -1,0 +1,119 @@
+{
+  "command": "python -m peddet_orin.benchmark --precision fp32",
+  "commit": "025171d54142efdb806c38ede6ee067dc82cd2ad",
+  "dirty": false,
+  "end_utc": "2026-11-14T18:02:02Z",
+  "environment": {
+    "cuda": "13.0",
+    "nv_tegra_release": "# R39 (release), REVISION: 2.1, GCID: 46758480, BOARD: generic, EABI: aarch64, DATE: Fri Aug  7 05:54:22 AM UTC 2026\n# KERNEL_VARIANT: oot\nTARGET_USERSPACE_LIB_DIR=nvidia\nTARGET_USERSPACE_LIB_DIR_PATH=usr/lib/aarch64-linux-gnu/nvidia",
+    "nvpmodel": "NV Power Mode: MAXN_SUPER\n2",
+    "onnx": "1.23.2",
+    "onnxruntime": "1.31.1",
+    "peddet_orin": "0.1.0",
+    "python": "3.12.3",
+    "tensorrt": "10.16.2.10",
+    "torch": "2.14.1+cu130",
+    "torchvision": "0.29.1+cu130"
+  },
+  "iterations": {
+    "batch": 1,
+    "repeats": 3,
+    "timed": 1000,
+    "warmup": 50
+  },
+  "kind": "benchmark",
+  "other_gpu_processes": "UNREADABLE",
+  "precision": "fp32",
+  "results": {
+    "avg_power_w": 7.593186228482003,
+    "cpu_clocks": {
+      "policy0": {
+        "at_max_samples": 1257,
+        "cur_khz_counts": {
+          "1190400": 2,
+          "1267200": 2,
+          "1344000": 3,
+          "1420800": 2,
+          "1497600": 1,
+          "1574400": 6,
+          "1651200": 1,
+          "1728000": 1257,
+          "729600": 28,
+          "806400": 3,
+          "883200": 3,
+          "960000": 2
+        },
+        "governor": "schedutil",
+        "max_khz": 1728000,
+        "samples": 1310,
+        "unreadable_samples": 0
+      },
+      "policy4": {
+        "at_max_samples": 46,
+        "cur_khz_counts": {
+          "1036800": 4,
+          "1113600": 1,
+          "1190400": 4,
+          "1267200": 3,
+          "1344000": 3,
+          "1420800": 2,
+          "1574400": 1,
+          "1651200": 2,
+          "1728000": 46,
+          "729600": 1235,
+          "806400": 3,
+          "883200": 2,
+          "960000": 4
+        },
+        "governor": "schedutil",
+        "max_khz": 1728000,
+        "samples": 1310,
+        "unreadable_samples": 0
+      }
+    },
+    "cpu_load_1min_before_timing": 0.70166015625,
+    "end_to_end": {
+      "fps": 11.403321762689792,
+      "p50_ms": 88.01912853959948,
+      "p90_ms": 101.61683161277324,
+      "p99_ms": 109.41328476183115
+    },
+    "end_to_end_p50_ms_per_repeat": [
+      87.88986748550087,
+      87.86212000995874,
+      88.41593749821186
+    ],
+    "engine": {
+      "fps": 32.94179098043706,
+      "p50_ms": 30.268376925960183,
+      "p90_ms": 30.914960522204638,
+      "p99_ms": 32.603600225411355
+    },
+    "engine_p50_ms_per_repeat": [
+      30.25940095540136,
+      30.2683130139485,
+      30.281352112069726
+    ],
+    "gpu_busy_pct_before_timing": 0.0,
+    "gpu_clock": {
+      "at_max_samples": 1310,
+      "cur_hz_counts": {
+        "1020000000": 1310
+      },
+      "governor": "performance",
+      "max_hz": 1020000000,
+      "min_hz": 306000000,
+      "samples": 1310,
+      "unreadable_samples": 0
+    },
+    "peak_process_rss_mib": 1252.30078125,
+    "power_mode": "NV Power Mode: MAXN_SUPER\n2",
+    "power_samples": 1278,
+    "repeats": 3,
+    "runtime": "pytorch-cuda",
+    "system_ram_rise_mib": 35.785714285714675
+  },
+  "schema_version": 2,
+  "seed": 7,
+  "start_utc": "2026-11-14T17:57:29Z"
+}

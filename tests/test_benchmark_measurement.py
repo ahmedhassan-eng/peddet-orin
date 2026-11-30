@@ -1,11 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 """Benchmark statistics, tegrastats parsing and the result record, checked on CPU with known answers."""
 
+import ast
+import copy
 import hashlib
 import itertools
 import os
 import re
 import resource
+import subprocess
 import time
 import types
 from pathlib import Path
@@ -18,6 +21,7 @@ from peddet_orin import benchmark, runlog
 from peddet_orin import preprocess as preprocess_module
 from peddet_orin.model import load_detector
 from peddet_orin.postprocess import Postprocessor
+from strict_skips import checkout_skip_reason
 
 # Samples 1, 2, 3, 4 and 10 ms: numpy's linear percentiles are 3.0, 7.6 and 9.76 ms, the mean is 4 ms.
 SAMPLES_S = [0.001, 0.002, 0.003, 0.004, 0.010]
@@ -540,3 +544,193 @@ def test_the_benchmark_keeps_every_timed_iteration_and_power_reading_for_its_raw
     assert raw["columns"] == ["decode", "preprocess", "engine", "postprocess", "end_to_end"]
     assert raw["repeats"] == [[[1.0, 2.0, 3.0, 4.0, 10.0]], [[1.1, 0.0, 0.0, 0.0, 20.0]]]
     assert raw["vdd_in_mw"] == [5000, 5100] and raw["unit"] == "ms" and raw["decimals"] == 4
+
+
+class _StuckChild:
+    """A sampler child that ignores the first terminate: its first bounded wait times out."""
+
+    def __init__(self, waits_that_time_out=1):
+        self.calls, self.left = [], waits_that_time_out
+
+    def terminate(self):
+        self.calls.append("terminate")
+
+    def kill(self):
+        self.calls.append("kill")
+
+    def wait(self, timeout=None):
+        self.calls.append(("wait", timeout))
+        if self.left:
+            self.left -= 1
+            raise benchmark.subprocess.TimeoutExpired("sampler", timeout)
+        return 0
+
+
+def test_a_sampler_child_that_ignores_terminate_is_killed_and_stop_returns():
+    child = _StuckChild()
+    benchmark.end_sampler(child)
+    bound = benchmark.SAMPLER_STOP_TIMEOUT_S
+    assert child.calls == ["terminate", ("wait", bound), "kill", ("wait", bound)]
+
+
+def test_a_sampler_child_that_outlives_its_kill_still_lets_stop_return():
+    child = _StuckChild(waits_that_time_out=2)
+    benchmark.end_sampler(child)
+    assert child.calls[-2:] == ["kill", ("wait", benchmark.SAMPLER_STOP_TIMEOUT_S)]
+
+
+def test_both_samplers_stop_through_the_bounded_end(monkeypatch):
+    ended = []
+    monkeypatch.setattr(benchmark, "end_sampler", lambda process: ended.append(process))
+    tegrastats = benchmark.TegrastatsSampler()
+    tegrastats.process, tegrastats.thread = "tegrastats-child", benchmark.threading.Thread(target=lambda: None)
+    tegrastats.thread.start()
+    tegrastats.stop()
+    clock = benchmark.ClockSampler(["a"])
+    clock.process = "clock-child"
+    clock.read_once = lambda: None
+    clock.stop()
+    assert ended == ["tegrastats-child", "clock-child"]
+
+
+class StuckTegrastats(FakeTegrastats):
+    """Readings as FakeTegrastats gives them, but its process outlives its kill."""
+
+    def stop(self) -> None:
+        self.stuck = True
+
+
+def test_a_sampler_that_does_not_stop_stops_the_benchmark_and_writes_no_log(cpu_benchmark, monkeypatch, capsys):
+    monkeypatch.setattr(benchmark, "TegrastatsSampler", StuckTegrastats)
+    writes = []
+    monkeypatch.setattr(runlog.RunLog, "_write", lambda self: writes.append(self))
+    with pytest.raises(SystemExit) as stopped:
+        cpu_benchmark()
+    assert stopped.value.code == 2 and writes == []
+    assert "a sampler process did not stop; no log written" in capsys.readouterr().err
+
+
+def test_end_sampler_reports_whether_the_child_exited():
+    assert benchmark.end_sampler(_StuckChild()) is True
+    assert benchmark.end_sampler(_StuckChild(waits_that_time_out=2)) is False
+
+
+# The sha256 of the timed loop in benchmark.main, of _iteration and of evaluate.person_ap and detect_people, each as
+# ast.dump of its arguments and body with the docstring left out: the same at 8427133, where the judged runs were
+# measured, at 0.1.1 (5a7847f) and in this release, on Python 3.11 and 3.12. A change to what is timed or scored
+# fails here, so "outside the timed loop" and "the scoring is unchanged" are checked, not only stated.
+MEASURED_CODE_SHA256 = {
+    "benchmark.main timed loop": "aeccfe5337bdd4e3a10846fc011eee802b383b1f9efe1ef6710fc882cfd1b999",
+    "benchmark._iteration": "9fa6609d48cc523e7944b03be286d3862c8218b6a97be84867c5811b01bf182a",
+    "evaluate.person_ap": "71f1e298fea2b6320b7f84781e4b65734824c58bee18012422ea9abdbf938bf8",
+    "evaluate.detect_people": "cb07d836dada60d8deea78ff2676ef493df3cc368b5c78df266ffff532663272",
+}
+# The judged runs' commit. It is the parent of the 0.1.1 release commit, so a clone of the public history holds it.
+REPO_ROOT = Path(__file__).resolve().parents[1]
+JUDGED_COMMIT = "84271330d28b3fb779ea495de9b711759c9f51ba"
+# The code the timed loop and the scoring reach, compared whole with the same files at JUDGED_COMMIT: every module
+# that _iteration and detect_people call into, and the names they use from benchmark, export and evaluate.
+REACHED_MODULES = ("preprocess.py", "postprocess.py", "backends.py", "cuda_native.py", "model.py", "debug.py", "cli.py")
+REACHED_NAMES = {
+    "benchmark.py": ("_decode", "IterationTimes", "_iteration"),
+    "evaluate.py": ("person_ap", "detect_people"),
+    "export.py": ("INPUT_NAME", "OUTPUT_NAMES"),
+}
+HISTORY_SKIP = checkout_skip_reason(REPO_ROOT, history=True)
+needs_history = pytest.mark.skipif(HISTORY_SKIP is not None, reason=HISTORY_SKIP or "")
+
+
+def _without_docstring(body):
+    first = body[0] if body else None
+    is_doc = isinstance(first, ast.Expr) and isinstance(getattr(first, "value", None), ast.Constant)
+    return body[1:] if is_doc and isinstance(first.value.value, str) else body
+
+
+def _digest(nodes):
+    text = "\n".join(ast.dump(node, annotate_fields=True, include_attributes=False) for node in nodes)
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def _function(tree, name):
+    return next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == name)
+
+
+def measured_code_sha256(read) -> dict[str, str]:
+    """The MEASURED_CODE_SHA256 digests of the sources ``read(file name)`` returns."""
+    bench = ast.parse(read("benchmark.py"))
+    scoring = ast.parse(read("evaluate.py"))
+    loop = next(
+        node
+        for node in ast.walk(_function(bench, "main"))
+        if isinstance(node, ast.For) and isinstance(node.target, ast.Name) and node.target.id == "repeat_picks"
+    )
+    found = {"benchmark.main timed loop": _digest([loop])}
+    for key, tree, name in (
+        ("benchmark._iteration", bench, "_iteration"),
+        ("evaluate.person_ap", scoring, "person_ap"),
+        ("evaluate.detect_people", scoring, "detect_people"),
+    ):
+        node = _function(tree, name)
+        found[key] = _digest([node.args, *_without_docstring(node.body)])
+    return found
+
+
+def reached_code(read) -> dict[str, str]:
+    """ast.dump of the reached code, docstrings left out at every level, keyed by module and top-level name."""
+
+    def stripped(node):
+        node = copy.deepcopy(node)
+        for inner in ast.walk(node):
+            if isinstance(inner, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                inner.body = _without_docstring(inner.body) or [ast.Pass()]
+        return ast.dump(node, annotate_fields=True, include_attributes=False)
+
+    def top_name(node):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            return node.name
+        if isinstance(node, (ast.Assign, ast.AnnAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            return ",".join(ast.unparse(target) for target in targets)
+        return None
+
+    code = {}
+    for module in REACHED_MODULES:
+        code[module] = stripped(ast.parse(read(module)))
+    for module, names in REACHED_NAMES.items():
+        tree = ast.parse(read(module))
+        for name in names:
+            nodes = [node for node in tree.body if top_name(node) == name]
+            assert len(nodes) == 1, (module, name)
+            code[f"{module}:{name}"] = stripped(nodes[0])
+    return code
+
+
+def _read_tree(name: str) -> str:
+    return (Path(benchmark.__file__).resolve().parent / name).read_text()
+
+
+def _read_judged(name: str) -> str:
+    done = subprocess.run(
+        ["git", "show", f"{JUDGED_COMMIT}:src/peddet_orin/{name}"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return done.stdout
+
+
+def test_the_timed_loop_and_the_scoring_are_the_judged_runs_code():
+    assert measured_code_sha256(_read_tree) == MEASURED_CODE_SHA256
+
+
+@needs_history
+def test_the_pinned_digests_are_those_of_the_judged_commit():
+    assert measured_code_sha256(_read_judged) == MEASURED_CODE_SHA256
+
+
+@needs_history
+def test_the_code_the_timed_loop_and_the_scoring_reach_is_the_judged_runs_code():
+    judged, now = reached_code(_read_judged), reached_code(_read_tree)
+    assert sorted(judged) == sorted(now)
+    assert [key for key in now if now[key] != judged[key]] == []

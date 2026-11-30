@@ -10,13 +10,15 @@ Usage:
 
 The sampler reads the kernel's meminfo and vmstat files and every thermal zone that reports a temperature, and
 writes numbers only: ``SYS <UTC> mem_available_kb=.. swap_used_kb=.. pswpin=.. pswpout=.. <zone>_mc=..``.
-Its file's first line names this script's sha256.
+Its file's first line names this script's sha256 and the interval; it refuses a file that is not empty, so each
+sampling job has its own file and header.
 
 The gate runs before each benchmark. Each try takes a sample, waits ``--settle`` seconds, takes another, and checks:
 no unit the units file watches is active apart from those it allows; no scope it budgets used more CPU over the
-settle than its budget; no busy service it lists is active; 0 kB of swap in use; no page swapped out during the
-settle; available memory at least ``--mem-min-kb``; a one-minute load below ``--load-bound``. It appends one line
-per try to the quiet file in the committed form, counts only, with no unit names:
+settle than its budget, and a budgeted scope that was running at the start but not at the end counts as over, since
+its CPU over the settle cannot be read; no busy service it lists is active; 0 kB of swap in use; no page swapped out
+during the settle; available memory at least ``--mem-min-kb``; a one-minute load below ``--load-bound``. It appends
+one line per try to the quiet file in the committed form, counts only, with no unit names:
 
   QUIET <name> try=<n> held_active=.. allowed_timers=.. scopes_over=.. busy_services=.. load1=.. bound=.. \\
     swap_used_kb=.. pswpout_delta=.. mem_available_kb=.. mem_min_kb=.. <zone>_mc=.. fail=<terms or none> <UTC>
@@ -195,7 +197,10 @@ def one_try(rules: Rules, settle_s: float, units=_units, cpu_ns=_cpu_ns, take=sa
     held = [unit for unit in active if unit not in allowed]
     over = []
     for pattern, budget_ms in rules.scopes:
-        for unit in units([pattern], "running"):
+        running = units([pattern], "running")
+        # A scope seen at the start that is gone at the end has no final reading: it counts as over.
+        over += [unit for unit in before if fnmatch.fnmatchcase(unit, pattern) and unit not in running]
+        for unit in running:
             start, end = before.get(unit), cpu_ns(unit)
             if start is None or end is None or (end - start) / 1_000_000 > budget_ms:
                 over.append(unit)
@@ -266,8 +271,10 @@ def plan(name: str, rules: Rules, settle_s: float, tries: int, mem_min_kb: int, 
 
 def run_sampler(out_path: Path, interval_s: float) -> None:
     out = Path(out_path).open("a", buffering=1)
-    if out.tell() == 0:
-        out.write(f"SYSMON sha256={hashlib.sha256(Path(__file__).read_bytes()).hexdigest()} interval_s={interval_s}\n")
+    if out.tell() != 0:
+        out.close()
+        raise ValueError(f"{Path(out_path).name} is not empty: each sampling job needs a new file")
+    out.write(f"SYSMON sha256={hashlib.sha256(Path(__file__).read_bytes()).hexdigest()} interval_s={interval_s}\n")
 
     def stop(signum, frame):
         out.write(sample() + "\n")
@@ -304,7 +311,11 @@ def main(argv: list[str] | None = None, is_root=lambda: os.geteuid() == 0) -> in
         print(sample())
         return 0
     if args.command == "sample":
-        run_sampler(args.out, args.interval)
+        try:
+            run_sampler(args.out, args.interval)
+        except ValueError as error:
+            print(f"quiet: error: {error}", file=sys.stderr)
+            return 2
         return 0
     try:
         rules = read_rules(args.units_file)

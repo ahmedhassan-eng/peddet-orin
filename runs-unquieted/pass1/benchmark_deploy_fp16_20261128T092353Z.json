@@ -1,0 +1,164 @@
+{
+  "command": "python -m peddet_orin.benchmark --precision fp16 --postprocess deploy",
+  "commit": "8261c6f294a3c7074b2ff1f4a5454d528ac8650d",
+  "dirty": false,
+  "end_utc": "2026-11-28T09:23:53Z",
+  "environment": {
+    "board_model": "NVIDIA Jetson Orin Nano Engineering Reference Developer Kit Super",
+    "cuda": "13.0",
+    "cuda_driver": "13.2",
+    "cuda_runtime": "13.0",
+    "libjpeg": "libjpeg-turbo 3.2.0",
+    "numpy": "1.26.4",
+    "nv_tegra_release": "# R39 (release), REVISION: 2.1, GCID: 46758480, BOARD: generic, EABI: aarch64, DATE: Fri Aug  7 05:54:22 AM UTC 2026\n# KERNEL_VARIANT: oot\nTARGET_USERSPACE_LIB_DIR=nvidia\nTARGET_USERSPACE_LIB_DIR_PATH=usr/lib/aarch64-linux-gnu/nvidia",
+    "nvpmodel": "NV Power Mode: MAXN_SUPER\n2",
+    "onnx": "1.23.2",
+    "onnxruntime": "1.31.1",
+    "peddet_orin": "0.1.2",
+    "pillow": "13.0.0",
+    "pycocotools": "2.0.11",
+    "python": "3.12.3",
+    "tensorrt": "10.16.2.10",
+    "torch": "2.14.1+cu130",
+    "torchvision": "0.29.1+cu130"
+  },
+  "iterations": {
+    "batch": 1,
+    "repeats": 3,
+    "timed": 1000,
+    "warmup": 50
+  },
+  "kind": "benchmark_deploy",
+  "other_gpu_processes": "UNREADABLE:NVMLError_NotSupported",
+  "precision": "fp16",
+  "results": {
+    "annotations_sha256": "e8c7f7908f1d7278341fae127d0da654f102f11bd7b21d8aeefa635b8c810b6f",
+    "avg_power_w": 8.579183333333333,
+    "cpu_clocks": {
+      "policy0": {
+        "at_max_samples": 220,
+        "cur_khz_counts": {
+          "1113600": 3,
+          "1190400": 3,
+          "1267200": 2,
+          "1344000": 2,
+          "1497600": 5,
+          "1574400": 5,
+          "1651200": 4,
+          "1728000": 220,
+          "729600": 1,
+          "883200": 2
+        },
+        "governor": "schedutil",
+        "max_khz": 1728000,
+        "samples": 247,
+        "unreadable_samples": 0
+      },
+      "policy4": {
+        "at_max_samples": 204,
+        "cur_khz_counts": {
+          "1036800": 3,
+          "1113600": 2,
+          "1190400": 3,
+          "1267200": 2,
+          "1574400": 1,
+          "1728000": 204,
+          "729600": 27,
+          "806400": 3,
+          "883200": 1,
+          "960000": 1
+        },
+        "governor": "schedutil",
+        "max_khz": 1728000,
+        "samples": 247,
+        "unreadable_samples": 0
+      }
+    },
+    "cpu_load_1min_before_timing": 1.98974609375,
+    "end_to_end": {
+      "fps": 60.6898773772027,
+      "p50_ms": 16.397242667153478,
+      "p90_ms": 18.88956520706415,
+      "p99_ms": 21.64938956499099
+    },
+    "end_to_end_p50_ms_per_repeat": [
+      16.508680768311024,
+      16.29387866705656,
+      16.379177570343018
+    ],
+    "engine": {
+      "fps": 265.9054713809815,
+      "p50_ms": 3.7459847517311573,
+      "p90_ms": 3.833956131711602,
+      "p99_ms": 4.024803931824862
+    },
+    "engine_p50_ms_per_repeat": [
+      3.7444159388542175,
+      3.7473600823432207,
+      3.7460969761013985
+    ],
+    "engine_sha256": "b51792979e5c261921053695d827e403ad3898239a8011e3093d13fbca08a419",
+    "gpu_busy_pct_before_timing": 0.0,
+    "gpu_clock": {
+      "at_max_samples": 247,
+      "cur_hz_counts": {
+        "1020000000": 247
+      },
+      "governor": "performance",
+      "max_hz": 1020000000,
+      "min_hz": 306000000,
+      "samples": 247,
+      "unreadable_samples": 0
+    },
+    "images_sha256": "ccfa1d82980f96678678ae07a83910d079b749fb905e8025f4a5c885271df727",
+    "peak_process_rss_mib": 1171.87890625,
+    "pool_images": 200,
+    "postprocess_settings": {
+      "detections_per_image": 300,
+      "kept_labels": [
+        1
+      ],
+      "nms_iou_threshold": 0.55,
+      "num_classes": 91,
+      "score_threshold": 0.5,
+      "top_k_per_class": 300
+    },
+    "power_mode": "NV Power Mode: MAXN_SUPER\n2",
+    "power_samples": 240,
+    "raw_file": "benchmark_deploy_fp16_20261128T092353Z.raw",
+    "raw_sha256": "c835978c5de6c0aeaf4f806aa4c67ee0f74d5da7721b39fd16f24253124e949a",
+    "repeats": 3,
+    "runtime": "tensorrt-gpu",
+    "stages": {
+      "decode": {
+        "fps": 151.98925807662502,
+        "p50_ms": 6.513471947982907,
+        "p90_ms": 8.384198974817991,
+        "p99_ms": 10.453382991254319
+      },
+      "engine": {
+        "fps": 265.9054713809815,
+        "p50_ms": 3.7459847517311573,
+        "p90_ms": 3.833956131711602,
+        "p99_ms": 4.024803931824862
+      },
+      "postprocess": {
+        "fps": 277.41194643409324,
+        "p50_ms": 3.6385899875313044,
+        "p90_ms": 4.086824972182511,
+        "p99_ms": 4.9521667836233965
+      },
+      "preprocess": {
+        "fps": 394.8951615451386,
+        "p50_ms": 2.3726802319288254,
+        "p90_ms": 3.3586653415113683,
+        "p99_ms": 4.269583583809428
+      }
+    },
+    "system_ram_rise_mib": 152.14285714285734,
+    "torch_num_threads": 6
+  },
+  "schema_version": 2,
+  "seed": 7,
+  "start_utc": "2026-11-28T09:22:59Z"
+}

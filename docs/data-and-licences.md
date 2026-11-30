@@ -1,0 +1,7 @@
+# Data, weights and licences
+
+This project uses the [COCO 2017](https://cocodataset.org) dataset. The COCO annotations are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), and the images remain under their own Flickr terms ([COCO terms of use](https://cocodataset.org/#termsofuse)). The images and annotations are fetched over HTTPS from COCO's S3 bucket, by its path-style address, into `data/` and are not redistributed here. The calibration set is 500 train2017 images chosen by a fixed seed, listed with their sha256 hashes in `manifests/calibration_train2017.sha256`.
+
+The pretrained weights, torchvision's `SSDLite320_MobileNet_V3_Large_Weights.COCO_V1`, are downloaded at run time and are not committed. The weights file is hashed in full and must match the value pinned in `src/peddet_orin/model.py` before it is loaded, and only as tensors; it is then reopened by name (QUEUE.md:71). torchvision's code is [BSD 3-Clause](https://github.com/pytorch/vision/blob/main/LICENSE). The weights were trained on COCO; their source is [torchvision's model documentation](https://pytorch.org/vision/stable/models/generated/torchvision.models.detection.ssdlite320_mobilenet_v3_large.html). Check it and the COCO terms before you reuse them.
+
+The code is licensed under Apache-2.0 AND BSD-3-Clause: Apache-2.0 for the project, and BSD-3-Clause for the parts of `src/peddet_orin/postprocess.py` that follow torchvision's code, as its SPDX line says. See `LICENSE` and `NOTICE`.

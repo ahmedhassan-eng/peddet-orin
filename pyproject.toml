@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "peddet-orin"
-version = "0.1.1"
+version = "0.1.2"
 description = "Person detection with torchvision SSDLite on a Jetson Orin Nano Super, in FP32, FP16 and INT8."
 readme = "README.md"
 license = "Apache-2.0 AND BSD-3-Clause"
@@ -44,7 +44,7 @@ Issues = "https://github.com/ahmedhassan-eng/peddet-orin/issues"
 Changelog = "https://github.com/ahmedhassan-eng/peddet-orin/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
-test = ["pytest>=9.0.3", "ruff==0.17.4"]
+test = ["pytest>=9.0.3", "ruff==0.17.4", "packaging>=24"]
 
 [project.scripts]
 peddet-orin = "peddet_orin.__main__:main"

@@ -1,0 +1,7 @@
+WINDOW start=2026-11-25T10:54:47Z pin=c4288494f5b7ba157c5f07307ef122fc9600ab62 max_attempts=6
+ATTEMPT 1 start=2026-11-25T10:54:47Z would-be=run9
+GPU-JOB DEFERRED w2a1-export trial
+ATTEMPT 1 end=2026-11-25T10:57:00Z result=fail job-export new-logs=0
+ATTEMPT 2 start=2026-11-25T10:57:00Z would-be=run9
+ATTEMPT 2 end=2026-11-25T10:57:02Z result=interrupted by TERM
+WINDOW STOPPED interrupted by TERM attempts=2

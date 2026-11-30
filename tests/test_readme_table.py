@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The README results block must be exactly what the logs generate."""
 
+import hashlib
 import json
 import re
 import shutil
@@ -73,7 +74,7 @@ def test_the_repeat_block_judges_every_further_run_against_the_prd_tolerances(tm
     assert "- earlier run (`runs/`): not quieted, load before every benchmark at or above" in block
     assert "- run1: quieted, every QUIET gate passed, recorded before the memory, swap and temperature reads;" in block
     assert "not quieted" not in block.split("- earlier run")[0]
-    assert block.endswith("R-11 is met for every judged metric among the quieted runs.")
+    assert block.endswith("so this reports how far they spread, not a pass.")
 
 
 def test_deleting_one_pass_stops_the_generator(tmp_path):
@@ -360,52 +361,11 @@ def _edit_logs(run, kind, precision, edit):
         path.write_text(json.dumps(log))
 
 
-def test_the_overlap_is_judged_per_run_and_said_so(tmp_path):
-    for name in ("run1", "run2"):
-        _copy_runs(generate_table.RUNS_DIR, tmp_path / name)
-        (tmp_path / name / "quiet.txt").write_text(QUIET_PASSED)
-        _edit_logs(
-            tmp_path / name,
-            "benchmark",
-            "fp16",
-            lambda results: results.update(end_to_end_p50_ms_per_repeat=[60.0, 61.0, 62.0]),
-        )
-    _edit_logs(
-        tmp_path / "run1",
-        "benchmark",
-        "int8",
-        lambda results: results.update(end_to_end_p50_ms_per_repeat=[61.5, 63.0, 64.0]),
-    )
-    _edit_logs(
-        tmp_path / "run2",
-        "benchmark",
-        "int8",
-        lambda results: results.update(end_to_end_p50_ms_per_repeat=[63.0, 64.0, 65.0]),
-    )
-    block = generate_table.build_int8_block(generate_table.RUNS_DIR, tmp_path)
-    assert "FP16's and INT8's per-repeat end-to-end ranges in the notes overlap in 1 of the 2 runs." in block
-    _edit_logs(
-        tmp_path / "run2",
-        "benchmark",
-        "int8",
-        lambda results: results.update(end_to_end_p50_ms_per_repeat=[61.0, 64.0, 65.0]),
-    )
-    block = generate_table.build_int8_block(generate_table.RUNS_DIR, tmp_path)
-    assert "ranges in the notes overlap in each of the 2 runs." in block
-    _edit_logs(
-        tmp_path / "run1",
-        "benchmark",
-        "int8",
-        lambda results: results.update(end_to_end_p50_ms_per_repeat=[63.0, 64.0, 65.0]),
-    )
-    _edit_logs(
-        tmp_path / "run2",
-        "benchmark",
-        "int8",
-        lambda results: results.update(end_to_end_p50_ms_per_repeat=[63.0, 64.0, 65.0]),
-    )
-    block = generate_table.build_int8_block(generate_table.RUNS_DIR, tmp_path)
-    assert "ranges in the notes do not overlap in any of the 2 runs." in block
+def test_the_int8_block_does_not_offer_the_repeats_overlap_as_support():
+    # The repeats of a run share one process; the runs differ more than the repeats do, so the block does not argue
+    # from the per-repeat ranges.
+    block = generate_table.build_int8_block()
+    assert "per-repeat" not in block and "overlap" not in block
 
 
 def test_the_postprocess_hypothesis_follows_the_detection_counts(tmp_path):
@@ -735,6 +695,16 @@ def test_deploy_logs_in_every_judged_run_give_their_own_block_and_leave_the_tabl
     ).count("| FP16 |")
 
 
+def test_deploy_logs_without_stages_give_a_missing_postprocess_cell(tmp_path):
+    _judged(tmp_path)
+    for name in ("run1", "run2"):
+        _add_tensorrt_fp32(tmp_path / name)
+        _add_deploy(tmp_path / name, change=lambda log: log["results"].pop("stages"))
+    block = generate_table.build_deploy_block(generate_table.RUNS_DIR, tmp_path)
+    rows = [line for line in block.splitlines() if line.startswith("| GPU")]
+    assert len(rows) == 4 and all(f" {generate_table.MISSING} " in row for row in rows)
+
+
 def test_deploy_logs_in_only_some_judged_runs_stop_the_generator(tmp_path):
     _judged(tmp_path)
     _add_deploy(tmp_path / "run1", precisions=generate_table.PRECISIONS)
@@ -1041,9 +1011,10 @@ def test_the_int8_ap_sentence_names_the_attempts_own_int8_builds():
         line for line in generate_table.build_block().splitlines() if line.startswith("- INT8 person AP is")
     )
     attempts = generate_table.attempt_int8(generate_table.REPEATS_DIR)
-    assert [name for name, _ in attempts] == ["run3-attempt2", "run6-window1"]
+    assert [name for name, _ in attempts] == ["run1", "run2", "run3-attempt2", "run6-window1"]
     assert sentence.endswith(
-        " The attempts' own INT8 builds scored 26.74 in `runs-attempts/run3-attempt2/` at `025171d`, "
+        " The attempts' own INT8 builds scored 26.74 in `runs-attempts/run1/` at `025171d`, 26.74 in "
+        "`runs-attempts/run2/` at `025171d`, 26.74 in `runs-attempts/run3-attempt2/` at `025171d`, "
         "26.83 in `runs-attempts/run6-window1/` at `8ce8f5c`."
     )
 
@@ -1276,6 +1247,9 @@ def test_the_summary_says_its_one_decimal_cells_can_read_outside_the_two_decimal
     assert _summary_rows(summary)["GPU, TensorRT FP16"]["Engine p50 (ms)"] == "3.8"
     results = generate_table.readme_block(generate_table.README.read_text())
     assert "FP16 min-max over the 3 runs: ap 28.00-28.01, ap50 49.48-49.52, engine_p50_ms 3.83-3.86," in results
+    assert "These are the 3 judged runs only; other complete runs fall outside some of these ranges (Provenance)." in (
+        results
+    )
     assert "rounded to one decimal" in generate_table.readme_block(
         generate_table.README.read_text(), generate_table.SUMMARY_MARKERS
     )
@@ -1285,3 +1259,123 @@ def test_the_int8_fp16_text_says_its_percentage_is_from_the_rounded_figures_and_
     block = generate_table.build_int8_block()
     assert "difference, computed from the rounded figures shown" in block
     assert "the medians of the judged runs' `detections` counts in the eval logs." in block
+
+
+def test_the_shipped_sampler_pin_is_the_sha256_of_quiet_py_in_the_tree():
+    shipped = generate_table.REPO_ROOT / "scripts" / "host" / "quiet.py"
+    assert generate_table.SHIPPED_SAMPLER_SHA256 == hashlib.sha256(shipped.read_bytes()).hexdigest()
+    assert generate_table.SAMPLER_SHA256S == {generate_table.SYSMON_SHA256, generate_table.SHIPPED_SAMPLER_SHA256}
+
+
+def test_a_shipped_sampler_file_parses_and_an_unknown_sampler_is_refused(tmp_path):
+    line = "SYS 2026-11-22T09:00:00Z mem_available_kb=6000000 swap_used_kb=0 pswpin=1 pswpout=2 cpu-thermal_mc=50000"
+    shipped = tmp_path / "run9" / "sysmon" / "r9-bench_fp16.txt"
+    shipped.parent.mkdir(parents=True)
+    shipped.write_text(f"SYSMON sha256={generate_table.SHIPPED_SAMPLER_SHA256} interval_s=1.0\n{line}\n")
+    assert generate_table._samples(shipped)[0]["mem_available_kb"] == "6000000"
+    unknown = tmp_path / "run9" / "sysmon" / "r9-bench_int8.txt"
+    unknown.write_text(f"SYSMON sha256={'0' * 64} interval_s=1\n{line}\n")
+    with pytest.raises(generate_table.TableError, match="does not name the recorded sampler"):
+        generate_table._samples(unknown)
+
+
+def test_each_stage_cell_is_the_median_of_that_stage_over_the_judged_logs():
+    import statistics
+
+    import judged_logs
+
+    block = generate_table.readme_block(generate_table.README.read_text(), generate_table.STAGES_MARKERS)
+    tables = block.split("The `")[1:]
+    assert [table.split("`", 1)[0] for table in tables] == ["benchmark", generate_table.DEPLOY]
+    for table, kind in zip(tables, ["benchmark", generate_table.DEPLOY], strict=True):
+        rows = [line for line in table.splitlines() if line.startswith("| GPU, ")]
+        assert len(rows) == len(generate_table.TABLE_PRECISIONS)
+        for row, precision in zip(rows, generate_table.TABLE_PRECISIONS, strict=True):
+            logs = judged_logs.judged_stage_logs(kind, precision)
+            assert len(logs) == 3
+            want = [
+                statistics.median(log["stages"][stage]["p50_ms"] for log in logs) for stage in generate_table.STAGES
+            ]
+            want.append(statistics.median(log["end_to_end"]["p50_ms"] for log in logs))
+            assert row.split(" | ")[1:] == [f"{value:.2f}" for value in want[:-1]] + [f"{want[-1]:.2f} |"], row
+
+
+def test_the_stage_block_gives_the_shared_stages_ranges_across_the_two_kinds():
+    import judged_logs
+
+    block = generate_table.build_stage_block(generate_table.RUNS_DIR, None)
+    for stage in ("decode", "preprocess"):
+        ranges = []
+        values = {}
+        for kind in ("benchmark", generate_table.DEPLOY):
+            values[kind] = [
+                log["stages"][stage]["p50_ms"]
+                for precision in generate_table.TABLE_PRECISIONS
+                for log in judged_logs.judged_stage_logs(kind, precision)
+            ]
+            ranges.append(f"{min(values[kind]):.2f}-{max(values[kind]):.2f}")
+        assert min(values["benchmark"]) > max(values[generate_table.DEPLOY]), stage
+        assert f"{stage} p50 {ranges[0]} ms against {ranges[1]} ms" in block
+    assert "so stage times are not summed across the two kinds." in block
+
+
+def test_a_changed_stage_cell_makes_the_readme_differ_from_the_logs():
+    text = generate_table.README.read_text()
+    block = generate_table.readme_block(text, generate_table.STAGES_MARKERS)
+    row = next(line for line in block.splitlines() if line.startswith("| GPU, TensorRT FP16 |"))
+    cells = row.split(" | ")
+    cells[1] = f"{float(cells[1]) + 0.01:.2f}"
+    assert generate_table.readme_matches(text)
+    assert not generate_table.readme_matches(text.replace(row, " | ".join(cells), 1))
+
+
+def test_a_pass_without_its_try_line_is_not_quieted(tmp_path):
+    # Drop the try line of the first gate only: its PASS then stands alone and must not count.
+    lines = QUIET_PASSED.splitlines(keepends=True)
+    gate = lines[0].split()[1]
+    _copy_runs(generate_table.RUNS_DIR, tmp_path / "run1")
+    (tmp_path / "run1" / "quiet.txt").write_text("".join(lines[1:]))
+    with pytest.raises(generate_table.TableError, match=f"not quieted, a QUIET PASS has no try line for {gate}"):
+        generate_table.build_repeat_block(generate_table.RUNS_DIR, tmp_path)
+
+
+def test_a_sampler_file_with_one_row_gives_no_swap_out_figure(tmp_path):
+    _copy_runs(generate_table.RUNS_DIR, tmp_path / "run3")
+    (tmp_path / "run3" / "quiet.txt").write_text(QUIET_PASSED)
+    _sysmon(tmp_path / "run3")
+    for path in (tmp_path / "run3" / "sysmon").glob("*.txt"):
+        path.write_text("".join(path.read_text().splitlines(keepends=True)[:2]))
+    record = generate_table.system_record(tmp_path / "run3")
+    assert {entry["samples"] for entry in record.values()} == {1}
+    assert {entry["pswpout_delta"] for entry in record.values()} == {None}
+    assert not generate_table._swap_clean(record, list(record))
+
+
+def test_two_rows_still_give_the_swap_out_delta(tmp_path):
+    _copy_runs(generate_table.RUNS_DIR, tmp_path / "run3")
+    _sysmon(tmp_path / "run3", pswpout=(100, 103))
+    record = generate_table.system_record(tmp_path / "run3")
+    assert {entry["pswpout_delta"] for entry in record.values()} == {3}
+
+
+def test_an_optional_field_in_only_some_runs_leaves_the_common_medians():
+    medians = generate_table._median([{"ap": 0.30, "stages": {"decode": 1.0}}, {"ap": 0.32}, {"ap": 0.31}])
+    assert medians == {"ap": 0.31}
+    assert generate_table._median([{"ap": 0.30}, {"ap": 0.32}]) == {"ap": 0.31}
+
+
+def test_a_judged_run_missing_a_required_result_field_stops_the_build():
+    with pytest.raises(generate_table.TableError, match="disagree on which results fields they record: ap"):
+        generate_table._median([{"ap": 0.30, "ap50": 0.50}, {"ap50": 0.51}, {"ap": 0.31, "ap50": 0.52}])
+    # A nested dict whose keys differ, such as a clock histogram, stays "varies", as before.
+    assert generate_table._median([{"counts": {"1": 2}}, {"counts": {"3": 4}}]) == {"counts": "varies"}
+
+
+def test_a_judged_run_missing_ap_stops_the_table(tmp_path):
+    runs = []
+    for name in ("run1", "run2", "run3"):
+        _copy_runs(generate_table.RUNS_DIR, tmp_path / name)
+        runs.append(generate_table.select(generate_table.load_logs(tmp_path / name)))
+    del runs[1][("eval", "fp16")]["results"]["ap"]
+    with pytest.raises(generate_table.TableError, match="fields they record: ap"):
+        generate_table.median_chosen(runs)

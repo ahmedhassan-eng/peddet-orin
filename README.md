@@ -1,5 +1,24 @@
 # peddet-orin
 
+A measurement harness and record for one detector on one board: torchvision's SSDLite320 MobileNetV3-Large with its COCO weights, on a Jetson Orin Nano Super under JetPack 7.
+
+It is for engineers who want to know what this detector costs per frame on this board, in PyTorch and in TensorRT at FP32, FP16 and INT8. Each table cell is computed from the summary fields of a committed run log, and no percentile, power mean or AP in them can be recomputed from committed data, since the logs hold no per-iteration timings, power readings or detections (the unquieted pass's benchmark logs in `runs-unquieted/` carry raw per-iteration side files, which `scripts/recompute_stats.py` replays, but no figure from that pass is in a table); the statements made "by the author's record" rest on host records that are not in this repository.
+
+What the code does, from a checkout on the board: the ONNX export, the TensorRT engine builds, the COCO val2017 person evaluation, and the latency, power and memory benchmarks; CI runs the CPU tests. The judged runs ran these steps end to end at `8427133`. Code whose `src/` tree is this release's ran them end to end once on the board, on 2026-11-28, unquieted and not judged (`runs-unquieted/`, in no table). That pass's records cite a commit of the unpublished release branch that the public history does not hold; by the author's record its `src/` tree is `aa91e987cba62529bf7da652f4fd2bc7ee810e8c`, the same tree id as this release's `src/` (`git rev-parse v0.1.2:src`); that the pass's commit held it cannot be checked from this repository. Its GPU tests ran on the board the same day (Results).
+
+The procedure the judged runs were measured by is not published: the scripts that quieted the host and ran the jobs, and the root block that set the host up, are outside this repository, so the conditions of those runs cannot be reproduced from it alone. The Quickstart section below names the three scripts that ran the jobs by their sha256, and [Provenance](docs/provenance.md) gives the author's record of what the root block did.
+
+| Use it for | Not for |
+|---|---|
+| A Jetson Orin Nano Super on JetPack 7 | JetPack 6, which is not supported, or another board |
+| One model: SSDLite320 MobileNetV3-Large with its COCO weights, at batch size 1 | Other models, input sizes or batch sizes |
+| Person AP at torchvision's evaluation score threshold of 0.001 | Accuracy at a deployment threshold: AP is measured only at 0.001 |
+| A host quieted for the window, with a QUIET gate before each benchmark, not checked during it, in `MAXN_SUPER`, with the GPU clock governor at `performance` (by the author's record; not set by this repository) | A loaded host or another power mode |
+| Running from a source checkout | Use as an installed library |
+| JPEG images from COCO val2017 | Camera input or a ROS 2 node: neither is provided |
+
+Three words used below. A judged run is one of the three complete runs at commit `8427133`, runs 6, 7 and 8 on 2026-11-18, whose logs give every figure in the results tables; each cell is their median. A QUIET gate is the check made before each benchmark that the board met the gate's terms: after a 120 s settle, a one-minute load average below 1.0, no swap in use and none swapped out, at least 6.0 x 10^9 bytes of available memory, and no watched host unit or process active beyond those the window allowed. R-11 is the requirement in `PRD.md` that the judged runs agree with their median within set tolerances: AP and AP50 within 0.10 points (0.50 at INT8), engine p50 within 10%, end-to-end p50 within 15% and power within 10%. R-11 judges each run against a median that is one of the three, so it reports how far they spread, and the run that is the median always passes; the leave-one-out check is planned (`QUEUE.md`). R-11's tolerances are wide enough that this release's unquieted pass falls inside every latency and power one, so IN does not show that a re-measure met the stated conditions.
+
 <!-- summary:begin -->
 Person detection with torchvision's SSDLite320 MobileNetV3-Large and its COCO weights on a Jetson Orin Nano Super, batch size 1; the median of the 3 judged runs at commit `8427133`:
 
@@ -13,23 +32,134 @@ Person detection with torchvision's SSDLite320 MobileNetV3-Large and its COCO we
 The millisecond and watt cells are rounded to one decimal; the ranges in the notes below are given to two, so a cell can read just outside the range of the runs it is the median of. The engine is at most 34.4% of a frame's end-to-end p50 at the evaluation setting in the median cells. The rest is image decoding, preprocessing and the postprocess on the CPU, at torchvision's evaluation setting (score threshold 0.001, 91 classes), so the end-to-end time is set by the CPU, not the engine; the CPU clocks were not locked, so the end-to-end figures are measurements under the `schedutil` governor. The deploy-style column is each precision's `benchmark_deploy` log, the same frames with the postprocess the deployment-style block gives, keeping labels 1 at score threshold 0.5; no accuracy is measured at that setting.
 <!-- summary:end -->
 
-The judged runs were measured at commit `8427133`, and this release changes code since then: under `src/peddet_orin/`, `__init__.py`, `benchmark.py`, `engine_build.py`, `evaluate.py`, `export.py`, `gpu_check.py`, `model.py`, `postprocess.py` and `runlog.py`; under `scripts/`, `check_planted_defects.py`, `ci_local.sh`, `compare_logs.py`, `fetch_coco.py`, `generate_table.py`, `generate_tree.py`, `gpu_bounds.py`, `host/host_setup.py`, `host/quiet.py`, `recompute_ap.py` and `recompute_stats.py`; 33 files under `tests/`, 30 changed and 3 new; and `.github/workflows/ci.yml`. In `__init__.py`, `gpu_check.py`, `model.py` and `postprocess.py` only comments and docstrings changed. None of the changes alters what a benchmark times or how an eval scores: the benchmark's timed loop and its `_iteration`, and the eval's scoring functions, are unchanged apart from docstrings (the timed loop itself is unchanged; since this release it runs inside try/finally blocks that release the samplers and the backend), and `benchmark.py`, `evaluate.py`, `export.py` and `engine_build.py` change only what a log records and when a run refuses: the benchmark refuses a pool under 200 images and writes no log when it reads no power samples, and the export's ONNX check now fails on a NaN or infinite output. `CHANGELOG.md` lists each change. The published logs were written by the code at `8427133`, so they lack the fields this release's code adds to a log: the raw side file, the input hashes, the eval's detections file, the ONNX sha256, the image pool count, the board model string and the reason an unread GPU-process count was not read.
+The deploy-style column gives latency only: accuracy is not measured at the deploy-style setting, and each row's person AP is at the evaluation setting.
 
-The judged runs' host quieting was done by scripts outside this repository. `scripts/host/` holds generic equivalents of the QUIET gate, the sampler and the root setup, written after the judged runs; they are not the scripts that ran them. The generated blocks read only sampler records that carry the as-run sampler's sha256 (beginning `aa30652b`), so records written by `scripts/host/quiet.py` are not read as a judged run's. [Reproduce](#reproduce-the-results) says what a re-measure needs.
+<!-- stages:begin -->
+Each cell is the median over the 3 judged runs of one stage's p50, from the `stages` each benchmark log records, in the order a frame runs them.
 
-Each QUIET gate was read before its job, not during it. Two timing windows opened with the one-minute load at or above the gate's bound of 1.0: run6's TensorRT FP32 benchmark at 1.51 and run8's INT8 benchmark at 1.03.
+The `benchmark` logs, score threshold 0.001:
 
-How the judged runs were chosen. No rule for choosing them was fixed before the runs. Five complete runs came first: runs 1 and 2 on 2026-11-14 at `025171d`, whose gates checked load only; runs 3, 4 and 5 on 2026-11-15 at `025171d`, which measured code this release no longer runs (the INT8 engine built without the FP16 flag, and the full-frame image check inside the timed loop); and run 6 on 2026-11-17 at `8ce8f5c`, which completed alone when run 7 did not start. Runs 6, 7 and 8 on 2026-11-18 at `8427133` were the first three runs at one commit, after those changes, in which all three completed with every QUIET gate passing; the author named them the judged runs after they completed, and no run of that window was left out. The other complete runs' figures are under Provenance; their logs are in `runs-superseded/` and `runs-attempts/run6-window1/`, and runs 1 and 2's are on the host only. No rule for the memory bound was fixed in advance either: it was lowered from 6.5e9 to 6.0e9 bytes on 2026-11-15, after five attempts had stopped on it.
+| Device and precision | Decode p50 (ms) | Preprocess p50 (ms) | Engine p50 (ms) | Postprocess p50 (ms) | End-to-end p50 (ms) |
+|---|---|---|---|---|---|
+| GPU, PyTorch FP32 (PyTorch baseline) | 6.73 | 1.98 | 30.32 | 47.72 | 88.22 |
+| GPU, TensorRT FP32 (precision baseline) | 6.91 | 2.05 | 5.82 | 45.58 | 60.90 |
+| GPU, TensorRT FP16 | 6.94 | 2.08 | 3.84 | 45.45 | 58.71 |
+| GPU, TensorRT INT8 | 6.81 | 2.06 | 3.64 | 50.97 | 63.38 |
 
-Across the judged runs the TensorRT rows' end-to-end p50s overlap (FP16 58.13-62.64 ms, TensorRT FP32 60.17-62.60 ms, INT8 61.91-65.78 ms, as the Results section gives them), so the table does not order them end to end; their engine p50s do separate. Energy per frame is one figure per run.
+The `benchmark_deploy` logs, score threshold 0.5:
 
-Person detection on a Jetson Orin Nano Super with torchvision's SSDLite320 MobileNetV3-Large and its COCO weights, measured at FP32 in PyTorch, the PyTorch baseline, and at FP16 and INT8 in TensorRT; TensorRT FP32, the precision baseline, is measured in the same judged runs. The benchmark reports accuracy on COCO 2017 val, latency, frames per second, memory and power. The headline numbers are the median of the judged runs' JSON logs under `runs-repeat/`, which also hold each run's QUIET gate and sampler files; the earlier run's logs are in `runs/`, and a test fails if the table and the logs disagree. [Results](#results) and [Limitations](#limitations) follow; the hardware and software, how the judged runs were checked, the Quickstart and how to reproduce the results come after them.
+| Device and precision | Decode p50 (ms) | Preprocess p50 (ms) | Engine p50 (ms) | Postprocess p50 (ms) | End-to-end p50 (ms) |
+|---|---|---|---|---|---|
+| GPU, PyTorch FP32 (PyTorch baseline) | 6.04 | 1.38 | 30.35 | 3.20 | 41.08 |
+| GPU, TensorRT FP32 (precision baseline) | 5.98 | 1.42 | 5.77 | 3.02 | 16.37 |
+| GPU, TensorRT FP16 | 5.92 | 1.42 | 3.76 | 2.92 | 14.24 |
+| GPU, TensorRT INT8 | 5.96 | 1.42 | 3.58 | 2.88 | 14.06 |
+
+- A stage's p50 is the median of that stage's own times, so a row's stage p50s need not add up to its end-to-end p50; the stage means in each log do add up to its end-to-end mean, which the log check requires.
+- Decode and preprocess run the same steps in both kinds, yet their times differ between them: in the `benchmark` logs against the `benchmark_deploy` logs, over the 3 runs and 4 precisions, decode p50 6.64-7.57 ms against 5.90-6.05 ms, each `benchmark` value above every deploy one; preprocess p50 1.93-2.10 ms against 1.36-1.43 ms, each `benchmark` value above every deploy one. In run6, FP16's decode p50 is 6.95 ms in its `benchmark` log and 5.90 ms in its `benchmark_deploy` log. The logs do not say why, so stage times are not summed across the two kinds.
+<!-- stages:end -->
+
+What these tables do not show:
+
+- Which code made them is not this release's: every figure comes from logs written by the code at `8427133`, the parent of the 0.1.1 release commit `5a7847f`, and those logs hold summaries only, so their percentiles cannot be recomputed from committed data.
+- How the judged runs were chosen was not fixed in advance: they were named after they completed, and the memory bound had been lowered from 6.5e9 to 6.0e9 bytes after attempts stopped on it; in 2 of the 3 judged runs, 8 and 9 of the 9 QUIET gates read below the earlier bound, so under it those gates would have failed their first try (Provenance, and "How the judged runs were chosen" below).
+- A difference between precisions in end-to-end time: each run measures the precisions in one fixed order, and decode and preprocess, the same code in both log kinds, take longer in the `benchmark` logs than in the `benchmark_deploy` logs, so stage times depend on the job, and an end-to-end difference between precisions is not attributable to precision.
+- An order between the TensorRT FP32 and FP16 rows' end-to-end p50s: between the 3 judged runs FP16's end-to-end p50 spans 58.50-62.18 ms, a spread of 3.68 ms against 2.2 ms between the two cells, and 3 runs do not order TensorRT FP32 and FP16 (FP16 is slower in run6 and faster in run7 and run8); INT8's end-to-end p50 is the highest of the three in each run. Run8's INT8 timing began at a one-minute load of 1.03.
+- Accuracy at the deploy-style setting: by the code, the eval scores person AP only at torchvision's evaluation score threshold, 0.001, so a row's deploy-style latency and its AP come from two different settings.
+- A PyTorch build made for this board: the PyTorch row runs the generic aarch64 wheel the pin names, which warns that it does not support this GPU, not NVIDIA's PyTorch build for Jetson.
+- That no other process used the GPU: the logs' GPU-process count reads `UNREADABLE` on this board, so GPU exclusivity rests on the author's record (Provenance).
+- That the evaluation matches torchvision's published figure for these weights: no all-class COCO mAP is reported, so person AP is not anchored to it (a `QUEUE.md` row, planned for 0.1.3).
+- Why INT8 person AP differs between builds: each judged INT8 build calibrated afresh and wrote a byte-identical calibration cache, whose sha256 begins `d440b41a`, and the three scored 26.83 as printed (run6's AP differs in the fifth decimal); the six builds at `025171d` scored 26.74, and a build at `17a1ee2` scored 26.83, though `src/` and `manifests/` are the same at both commits (`git diff 17a1ee2 025171d -- src manifests` is empty) and both pin Pillow 12.3.0 (the judged runs and this release pin 13.0.0), and they did not record a cache sum, so why the two scores differ is not known.
+- The board's identity from the logs: the logs' Jetson Linux release string reads `BOARD: generic`, and the board is named by the author's record.
+
+A camera pipeline that hands the model raw frames would skip the JPEG decode stage and keep the preprocess, engine and postprocess stages; its own capture and conversion are not measured here, and the stage p50s cannot be subtracted from the end-to-end p50 to give its time, since a p50 of a sum is not the sum of the p50s.
+
+In each judged run INT8's postprocess p50 is above FP16's in the `benchmark` logs, by 2.26, 4.18 and 7.55 ms in runs 6, 7 and 8, while its decode, preprocess and engine p50s are each within 0.22 ms of FP16's: INT8's higher end-to-end p50 is in the postprocess. Why is not settled; the INT8 note under [Results](#results) gives the hypothesis.
+
+FP16 and INT8, as measured: INT8's engine p50 is lower than FP16's, 3.64 against 3.84 ms; its person AP is lower, 26.83 against 28.01; and their deploy-style end-to-end p50 ranges overlap, 14.00-14.21 against 14.12-14.37 ms.
+
+## Measured conditions against a robot's
+
+These are figures for a quieted board at the default CPU governor, `schedutil`, with the CPU clocks not locked, and the GPU clock governor at `performance`, at its 1020 MHz maximum in every sample (by the author's record it was not set by this repository); PyTorch ran with 6 threads (`torch_num_threads` in the logs), a `tegrastats` reader thread in the timed process read power nominally every 200 ms, and the clock reader ran in its own process: one measured job at a time, with the host's sampler also in its own process, on a quieted host in `MAXN_SUPER`, one image at a time, in benchmarks of 3000 timed iterations. The end-to-end p90 and p99 include the spread of decode and preprocessing times across the pool's images, not only timing jitter. Behaviour under load from other work, under sustained heat and in other power modes was not measured.
+
+By the author's record, the board is an NVIDIA Jetson Orin Nano Super Developer Kit, NVIDIA part number 945-13766-0005-000: the Jetson Orin Nano 8 GB module with its heatsink and fan on NVIDIA's reference carrier board, powered by the supply that came with the kit. For the runs it sat, with the module's own fan fitted, in a Yahboom Jetson MINI CUBE NANO case (Yahboom SKU 6000301459), which has one cooling fan. The storage device was a Samsung 990 EVO 2 TB NVMe M.2 SSD under a be quiet! MC1 Pro passive cooler. The room temperature was 22 degrees Celsius; it was not logged. The temperatures in this repository are those of this board in this case. By the author's record, the fan was left in its automatic mode, and its mode and speed were not pinned or modified; the logs record neither.
+
+Not measured, not provided. Each is a row in `QUEUE.md` that says what it needs:
+
+- Precision, recall, F1 and AP by object size at the deploy-style score threshold of 0.5 (first in 0.1.3, a GPU evaluation run).
+- Latency while other work loads the CPU or GPU.
+- Sustained and thermal runs.
+- Power modes other than `MAXN_SUPER`.
+- Worst-case latency past the p99 the logs keep.
+- A TensorRT benchmark process that does not load PyTorch, and the TensorRT processes' peak RSS without it.
+- A library API.
+- A camera input path.
+- A ROS 2 node.
+- Engine load time.
+- Idle board power.
+- JetPack 6.
+- Board identity in the judged logs.
+
+## Quickstart
+
+On a Jetson Orin Nano Super on JetPack 7, with the system packages the [Quickstart](docs/quickstart.md) lists installed:
+
+```sh
+git clone https://github.com/ahmedhassan-eng/peddet-orin.git
+cd peddet-orin
+git checkout v0.1.2
+export TORCH_HOME="$PWD/.cache/torch" PIP_CACHE_DIR="$PWD/.cache/pip" XDG_CACHE_HOME="$PWD/.cache/xdg"
+export MPLCONFIGDIR="$PWD/.cache/mpl" CUDA_CACHE_PATH="$PWD/.cache/cuda"
+python3.12 -m venv .venv --system-site-packages
+. .venv/bin/activate
+pip install --require-hashes -r constraints/jetson-orin.lock
+pip install --no-deps --no-build-isolation -e .
+```
+
+Run the tests. `tests/network_guard.py` refuses an internet connection from the test process; it does not guard a subprocess a test starts or direct use of the C-level `_socket` module. On the Jetson, the GPU and TensorRT tests in `tests/test_gpu.py` run too, so the suite takes longer while it builds TensorRT engines. `PDORIN_REQUIRE_GPU=1` makes a GPU or TensorRT test that skips, for want of a CUDA device or TensorRT, fail the run instead:
+
+```sh
+PDORIN_REQUIRE_GPU=1 python -m pytest -rs
+```
+
+Run the tests before the commands below that write logs into runs/: the README table tests read runs/, so those tests can fail if run after them.
+
+Then fetch the COCO images, check the GPU, export the network, build an FP16 engine and benchmark it:
+
+```sh
+python scripts/fetch_coco.py annotations
+python scripts/fetch_coco.py val
+python -m peddet_orin.gpu_check
+python -m peddet_orin.export
+python -m peddet_orin.engine_build --precision fp16
+python -m peddet_orin.benchmark --precision fp16
+```
+
+In the judged runs an engine build took 110.8-111.3 s for TensorRT FP32, 234.7-235.9 s for FP16 and 553.7-556.4 s for INT8, by each build log's `build_seconds`. [Reproduce the results](docs/reproduce.md) gives every command.
+
+This is version 0.1.2; its numbers are 0.1.1's, from the judged runs at commit `8427133`.
+
+The judged runs were measured at commit `8427133`, and this release changes code since then: under `src/peddet_orin/`, `__init__.py`, `benchmark.py`, `engine_build.py`, `evaluate.py`, `export.py`, `gpu_check.py`, `model.py`, `postprocess.py` and `runlog.py`; under `scripts/`, `check_planted_defects.py`, `ci_local.sh`, `compare_logs.py`, `fetch_coco.py`, `generate_table.py`, `generate_tree.py`, `gpu_bounds.py`, `host/host_setup.py`, `host/quiet.py`, `recompute_ap.py` and `recompute_stats.py`; 35 files under `tests/`, 31 changed and 4 new; `.github/workflows/ci.yml`; and `pyproject.toml`, for the version, the description, the licence expression and the test extra. In `__init__.py`, `gpu_check.py`, `model.py` and `postprocess.py` only comments and docstrings changed. The changes leave the benchmark's timed loop, its `_iteration` and the eval's scoring unchanged apart from docstrings; they do change the samplers' start and stop, which run beside the timed loop, and this release's one pass read a different peak RSS (the note under Results). In detail: the benchmark's timed loop and its `_iteration`, and the eval's scoring functions, are unchanged apart from docstrings (the timed loop itself is unchanged; since 0.1.1 it runs inside try/finally blocks that release the samplers and the backend), as is the code they call, which a test compares with the same files at `8427133`, and `benchmark.py`, `evaluate.py`, `export.py` and `engine_build.py` change only what a log records and when a run refuses: the benchmark refuses a pool under 200 images and writes no log when it reads no power samples, and the export's ONNX check now fails on a NaN or infinite output. `CHANGELOG.md` lists each change. The judged logs were written by the code at `8427133`, so they lack the fields this release's code adds to a log: the raw side file, the input hashes, the eval's detections file, the ONNX sha256, the image pool count, the board model string and the reason an unread GPU-process count was not read.
+
+The judged runs' host quieting was done by scripts outside this repository. `scripts/host/` holds generic equivalents of the QUIET gate, the sampler and the root setup, written after the judged runs; they are not the scripts that ran them, and no judged run's record comes from a run of them; the unquieted pass's sampler files (`runs-unquieted/`) were written by the shipped `quiet.py`. The generated blocks read only sampler records whose header names the as-run sampler's sha256 (beginning `aa30652b`) or the shipped `scripts/host/quiet.py`'s, pinned in `scripts/generate_table.py`; no other sampler's records are read. The as-run scripts are not published; each is named here by its sha256: the sampler `sysmon.sh`, which wrote each job's sampler file, `aa30652bf11859de67420a4e6b64f53cc9348254f03b8a5dea424b94ed2a93ce` (the pin above); the run script `run-repeat.sh`, which ran a run's jobs in one fixed order with a QUIET gate before each benchmark, `ced9908975872e1865a842840c0cd04a968c55efe3d7eb6699b8aa333937bf49`; and the GPU-job wrapper `gpu-job.sh`, which ran each job, one at a time, and started and stopped the sampler around it, `1ce17aa21f1f49c551943b4bf6eecd45318944478c30c00b7924c179fb178505`. Their files carry host-specific names and notes, so a reader cannot check a record against them: the sums name the scripts, they do not check them; the root setup block is not published either. [Reproduce](docs/reproduce.md) says what a re-measure needs.
+
+Each QUIET gate was read before its job, not during it. Two of the twelve main-benchmark timing windows opened with the one-minute load at or above the gate's bound of 1.0: run6's TensorRT FP32 benchmark at 1.51 and run8's INT8 benchmark at 1.03. The 12 deploy-style timing windows opened at 0.27 to 0.78.
+
+How the judged runs were chosen. No rule for choosing them was fixed before the runs. Six complete runs came first: runs 1 and 2 on 2026-11-14 at `025171d`, whose gates checked the host's units and load, not swap or memory; runs 3, 4 and 5 on 2026-11-15 at `025171d`, which measured code this release no longer runs (the INT8 engine built without the FP16 flag, and the full-frame image check inside the timed loop), and which 0.1.1's changelog first named as its judged runs, before runs 6, 7 and 8 replaced them and 0.1.1 was published; and the 2026-11-17 run 6 (`runs-attempts/run6-window1/`) at `8ce8f5c`, whose `src/` equals `8427133`'s, which ran 10 of the judged runs' 17 jobs and completed alone when run 7 did not start. Runs 6, 7 and 8 on 2026-11-18 at `8427133` were the first three runs at one commit, after those changes, in which all three completed with every QUIET gate passing; the author named them the judged runs after they completed, and no run of that window was left out. The other complete runs' figures are under Provenance; their logs are in `runs-superseded/`, `runs-attempts/run1/`, `runs-attempts/run2/` and `runs-attempts/run6-window1/`. No rule for the memory bound was fixed in advance either: it was lowered from 6.5e9 to 6.0e9 bytes on 2026-11-15, after five attempts had stopped on it: four on memory alone, at the root setup block's own memory check before the run script started, and run99 on memory and swap, at its first QUIET gate. The superseded runs 3, 4 and 5 each had gates below the earlier bound too, 1, 3 and 4 of their 4 gates, by the `mem_available_kb` of their QUIET lines.
+
+## What this shows and does not show
+
+It shows, for one board and one model, the median accuracy, latency, power and memory of three judged runs at one commit, with every figure computed from the summary fields of a committed run log (the judged runs' raw per-frame samples are not committed). It does not show how another board, model, input size or clock setting would perform, it is not a sustained-throughput or multi-stream test, and it is not a validation for any deployment.
+
+Responsible use: this measures a pretrained COCO person detector on one board; it is not a tested product. It is not meant for surveillance or for monitoring people without their consent. Its accuracy was not measured across age, skin tone, body type, clothing, pose or disability. It misses people and reports false detections, at rates the AP figures only summarise. Its output is not fit for safety- or security-critical use, or for decisions about individuals.
+
+More: [Limitations](docs/limitations.md), [Hardware and software](docs/hardware-and-software.md), [Quickstart](docs/quickstart.md), [Reproduce the results](docs/reproduce.md), [Data, weights and licences](docs/data-and-licences.md) and the [judged window's rule](docs/judged-window-rule.md), as amended, with its outcome: it did not select the published runs, and no window under it produced data.
 
 ## Results
 
 The end-to-end columns time a whole frame: decoded, preprocessed, run and postprocessed, and the CPU steps take most of it. Their postprocess is torchvision's evaluation setting, a score threshold of 0.001 over all 91 class columns, which keeps far more candidates than a detector deployed for people would; the deployment-style benchmark below times a person-only setting, and no accuracy is measured at that setting. The engine columns time the inference backend alone: the TensorRT engine, or the PyTorch network in the PyTorch FP32 row; the board never ran a frame at the engine FPS.
 
-Latencies are milliseconds, at batch size 1. "Engine" covers inference, including the copies to and from device memory. "End-to-end" adds image decoding, preprocessing and postprocessing. FPS is 1 / mean latency over the serial batch-1 iterations, not a sustained throughput with several requests in flight. Power is the mean board input over the whole timed loop, which ran at the end-to-end rate, so it sits with the end-to-end columns: energy per frame is each run's power divided by its end-to-end FPS, and the board never ran at the engine FPS while power was read. The energy cell is the median of those per-run figures, so the displayed power divided by the displayed FPS need not equal it. Each run builds its own engines, so each TensorRT row's figures come from three builds whose sizes differ even at one flag set (TensorRT FP32 15056116-15067292 bytes, FP16 8412724-8482108, INT8 6071876-6179412), and the three INT8 builds share one calibration cache, whose sha256 begins `d440b41a`. The CPU clocks were not locked: the end-to-end figures were measured under the `schedutil` governor, and Limitations gives what the CPU clock samples show. The PyTorch FP32 row is the PyTorch baseline: the same network in PyTorch. The TensorRT FP32 row is the precision baseline: the same TensorRT runtime and ONNX graph as FP16 and INT8, built with neither reduced-precision flag and with TF32 cleared. FP16 and INT8 differ from it by their reduced-precision flags, and with them TensorRT may choose other tactics, layers it keeps out of FP16 or INT8 may run in TF32, and the INT8 Q/DQ fallback builds from another graph, so the difference is not precision alone. The builder flags each TensorRT build sets, as every build log from 0.1.1 on records them in `builder_flags`: FP16 sets FP16 and TF32; INT8 sets FP16, INT8 and TF32; TensorRT FP32 sets none. Every judged INT8 build log records the flags FP16, INT8 and TF32. All precisions use the same postprocess, which the end-to-end time includes: torchvision's settings for this model, a score threshold of 0.001, the top 300 candidates per class, NMS at IoU 0.55 and at most 300 detections per image, over all 91 class columns, run on the CPU. Each benchmark pools three timed repeats of its loop, and the notes give the range of the per-repeat medians. Each repeat times 1000 iterations, after 50 untimed warm-up iterations, so each percentile pools 3000 samples; the images are the first 200 val2017 images in file-name order, taken by 3000 draws with replacement from that pool, seeded with 7, so every run times the same image sequence. The warm-up runs once per benchmark, then the board is sampled idle for 3.0 s, then the three repeats run; there is no warm-up between repeats. The pool size and order are fixed in `src/peddet_orin/benchmark.py` (`IMAGE_POOL_SIZE` and a sorted file list) and are not written into the judged logs, which record the seed; logs written from the 0.1.1 release commit on also record the pool count and the sha256 of the image names. Each percentile is NumPy's `percentile` with its default linear interpolation, computed by the run's logger from samples the judged logs do not keep, so the published percentiles cannot be recomputed from them. Every run benchmarks the precisions in one fixed order, the PyTorch baseline first; the order is not randomised, so an order effect is not separated from a difference between precisions; counterbalancing the order is listed in `QUEUE.md`. The timed loop holds one `perf_counter` call between decode and preprocess, to time each stage; the judged runs' benchmark logs record those stage times. Accuracy is person AP on the 5000 COCO val2017 images, from pycocotools with `catIds=[1]`. No all-class COCO mAP is reported, so the numbers are not anchored to torchvision's published all-class figure for these weights.
+Latencies are milliseconds, at batch size 1. "Engine" covers inference, including the copies to and from device memory. "End-to-end" adds image decoding, preprocessing and postprocessing. FPS is 1 / mean latency over the serial batch-1 iterations, not a sustained throughput with several requests in flight. Power is the mean of the module's input power (tegrastats VDD_IN), which does not include the carrier board's own loads, over the whole timed loop, which ran at the end-to-end rate, so it sits with the end-to-end columns: energy per frame is each run's power divided by its end-to-end FPS, and the board never ran at the engine FPS while power was read. The energy cell is the median of those per-run figures, so the displayed power divided by the displayed FPS need not equal it. Each run builds its own engines, so each TensorRT row's figures come from three builds whose sizes differ even at one flag set (TensorRT FP32 15056116-15067292 bytes, FP16 8412724-8482108, INT8 6071876-6179412), and each of the three INT8 builds calibrated afresh and wrote the same calibration cache, whose sha256 begins `d440b41a`. The CPU clocks were not locked: the end-to-end figures were measured under the `schedutil` governor, and Limitations gives what the CPU clock samples show. The PyTorch FP32 row is the PyTorch baseline: the same network in PyTorch. The TensorRT FP32 row is the precision baseline: the same TensorRT runtime and ONNX graph as FP16 and INT8, built with neither reduced-precision flag and with TF32 cleared. FP16 and INT8 differ from it by their reduced-precision flags, and with them TensorRT may choose other tactics, layers it keeps out of FP16 or INT8 may run in TF32, and the INT8 Q/DQ fallback, used only when TensorRT's calibrated build returns no engine, builds from another graph, so the difference is not precision alone. The builder flags each TensorRT build sets, as every build log from 0.1.1 on records them in `builder_flags`: FP16 sets FP16 and TF32; INT8 sets FP16, INT8 and TF32; TensorRT FP32 sets none. Every judged INT8 build log records the flags FP16, INT8 and TF32. All precisions use the same postprocess, which the end-to-end time includes: torchvision's settings for this model, a score threshold of 0.001, the top 300 candidates per class, NMS at IoU 0.55 and at most 300 detections per image, over all 91 class columns, run on the CPU. Each benchmark pools three timed repeats of its loop, and the notes give the range of the per-repeat medians. Each repeat times 1000 iterations, after 50 untimed warm-up iterations, so each percentile pools 3000 samples; the images are the first 200 val2017 images in file-name order, taken by 3000 draws with replacement from that pool, seeded with 7, so every run times the same image sequence. The warm-up runs once per benchmark, then the board is sampled idle for 3.0 s, the baseline of the System RAM rise and of the GPU busy before timing (its power is not reported), then the three repeats run; there is no warm-up between repeats. The pool size and order are fixed in `src/peddet_orin/benchmark.py` (`IMAGE_POOL_SIZE` and a sorted file list) and are not written into the judged logs, which record the seed; logs written from the 0.1.1 release commit on also record the pool count and the sha256 of the image names. Each percentile is NumPy's `percentile` with its default linear interpolation, computed by the run's logger from samples the judged logs do not keep, so the published percentiles cannot be recomputed from them. Every run benchmarks the precisions in one fixed order, the PyTorch baseline first; the order is not randomised, so an order effect is not separated from a difference between precisions; counterbalancing the order is listed in `QUEUE.md`. The timed loop holds one `perf_counter` call between decode and preprocess, to time each stage; the judged runs' benchmark logs record those stage times. Accuracy is person AP on the 5000 COCO val2017 images, from pycocotools with `catIds=[1]`.
 
 <!-- results:begin -->
 | Device and precision | Engine p50/p90/p99 (ms) | Engine-only bound FPS (1 / engine mean latency) | End-to-end p50/p90/p99 (ms) | End-to-end FPS | Avg power VDD_IN (W) | End-to-end energy per frame (J) | Peak process RSS (MiB) | Person AP@[.5:.95] | Person AP50 | INT8 path |
@@ -41,14 +171,15 @@ Latencies are milliseconds, at batch size 1. "Engine" covers inference, includin
 
 - Each cell is the median over the n = 3 quieted runs in `runs-repeat/` (run6, run7, run8), this release's count; 0.2.0 plans 5 or more runs.
 - The judged runs were made at commit `8427133` with package version 0.1.1, as their logs record.
-- Memory, swap and temperature are recorded for the judged runs and the superseded runs 3-5, over each whole benchmark job, warm-up included; the earlier run in `runs/` has no such record.
+- Memory, swap and temperature are recorded for the judged runs and the superseded runs 3-5, over each whole benchmark job, warm-up included; sampler files are also kept, not tabulated, for run3-attempt2, run6-window1, the trial's first attempt and the unquieted pass (`runs-unquieted/pass1/sysmon/`); the earlier run in `runs/` has no such record.
 - INT8 person AP differs from FP16 by -1.18 points.
-- INT8 person AP is 26.83 in each of the 3 judged runs, 26.74 in each of the 3 superseded runs at `025171d` and 26.83 in the earlier run; each run builds its own INT8 engine, so each score comes from a separate build. Why the superseded runs score differently from the judged runs is not known. The attempts' own INT8 builds scored 26.74 in `runs-attempts/run3-attempt2/` at `025171d`, 26.83 in `runs-attempts/run6-window1/` at `8ce8f5c`.
+- INT8 person AP is 26.83 in each of the 3 judged runs, 26.74 in each of the 3 superseded runs at `025171d` and 26.83 in the earlier run; each run builds its own INT8 engine, so each score comes from a separate build. Why the superseded runs score differently from the judged runs is not known. The attempts' own INT8 builds scored 26.74 in `runs-attempts/run1/` at `025171d`, 26.74 in `runs-attempts/run2/` at `025171d`, 26.74 in `runs-attempts/run3-attempt2/` at `025171d`, 26.83 in `runs-attempts/run6-window1/` at `8ce8f5c`.
 - The judged runs' power mode, as `nvpmodel -q` reported it: `NV Power Mode: MAXN_SUPER 2`.
 - FP32 min-max over the 3 runs: ap 28.01-28.01, ap50 49.50-49.50, engine_p50_ms 30.04-30.66, end_to_end_p50_ms 85.62-89.21, avg_power_w 7.46-7.49.
 - TensorRT FP32 min-max over the 3 runs: ap 28.01-28.01, ap50 49.50-49.50, engine_p50_ms 5.79-5.85, end_to_end_p50_ms 60.47-62.46, avg_power_w 7.31-7.34.
 - FP16 min-max over the 3 runs: ap 28.00-28.01, ap50 49.48-49.52, engine_p50_ms 3.83-3.86, end_to_end_p50_ms 58.50-62.18, avg_power_w 7.06-7.08.
 - INT8 min-max over the 3 runs: ap 26.83-26.83, ap50 48.14-48.15, engine_p50_ms 3.63-3.65, end_to_end_p50_ms 62.11-65.67, avg_power_w 7.01-7.03.
+- These are the 3 judged runs only; other complete runs fall outside some of these ranges (Provenance).
 - run6: FP32 benchmark: power mode `NV Power Mode: MAXN_SUPER 2`, GPU clock governor `performance`, at max 1020 MHz in 1310 of 1310 samples; CPU clocks policy0 governor `schedutil`, at max 1728 MHz in 1299 of 1310 samples; policy4 governor `schedutil`, at max 1728 MHz in 7 of 1310 samples, one-minute CPU load before timing: 0.42, GPU busy before timing: 0%, other GPU processes: UNREADABLE.
 - run6: FP32 p50 across repeats: engine 30.30-30.34 ms over 3 repeats, end-to-end 87.94-88.50 ms over 3 repeats.
 - run6: TensorRT FP32 benchmark: power mode `NV Power Mode: MAXN_SUPER 2`, GPU clock governor `performance`, at max 1020 MHz in 907 of 907 samples; CPU clocks policy0 governor `schedutil`, at max 1728 MHz in 901 of 907 samples; policy4 governor `schedutil`, at max 1728 MHz in 5 of 907 samples, one-minute CPU load before timing: 1.51, GPU busy before timing: 0%, other GPU processes: UNREADABLE.
@@ -78,6 +209,8 @@ Latencies are milliseconds, at batch size 1. "Engine" covers inference, includin
 - run8: PyTorch GPU check: usable True, device compute capability 8.7, wheel slices sm_80, sm_90, sm_100, sm_110, sm_120. PyTorch emitted an unsupported-GPU warning at first CUDA use: "Found GPU0 Orin which is of compute capability (CC) 8.7."; the benchmark's PyTorch backend turns TF32 off for cuDNN and matmul when it is built, and the GPU check process set both flags itself and read back cudnn.allow_tf32 False and cuda.matmul.allow_tf32 False; the eval and benchmark logs record neither flag.
 <!-- results:end -->
 
+The peak RSS column is from the judged runs at `8427133`. This release's one unquieted pass (`runs-unquieted/pass1/`) read 1230.7, 1186.1, 1306.7 and 1214.6 MiB for PyTorch FP32, TensorRT FP32, FP16 and INT8, 2.8% to 14.9% above it, on a host that was swapping; the cause of the difference is not known (`QUEUE.md`).
+
 A second, deployment-style benchmark runs the same timed loop with a postprocess that keeps the person class only, COCO category 1, at one fixed score threshold of 0.5: a fixed midpoint; the author's record is that it was set before any deployment-style run and not tuned on the results, and no recall or AP is reported at this threshold. Its other settings are torchvision's. It writes its own log kind, `benchmark_deploy`, which the results table and R-11 never use. Each judged run carries a `benchmark_deploy` log for each of the four precisions.
 
 <!-- deploy:begin -->
@@ -100,71 +233,25 @@ Each cell is the median over the 3 judged runs, from the `benchmark_deploy` logs
 - FP16 and INT8 deploy end-to-end p50 ranges overlap (14.12-14.37 ms vs 14.00-14.21 ms), so their order is not settled by these runs.
 <!-- deploy:end -->
 
-The PyTorch FP32 row runs PyTorch on the GPU with TF32 turned off for cuDNN and matmul: the benchmark's PyTorch backend turns both off when it is built, and the GPU check process set both itself and read them back as False in every judged run, as the notes show; the eval and benchmark logs record neither flag. On this board a numerical test cannot tell TF32 from FP32: by the author's record of one board run of `scripts/gpu_bounds.py` before its TF32 line was dropped (the log's sha256 begins `0fb14a18dc74f700`, as the bounds' comments in `tests/test_gpu.py` cite), the seeded network's relative error against the CPU was 1.13e-5 with TF32 on and 1.35e-5 with it off. So the flags are the record that TF32 was off, the test that was meant to show it is dropped, and `QUEUE.md` lists a check that can fail. By the author's record, the GPU suite, 14 tests, passed on the board with 0 skipped at code equal to this release's (every Python file equal by syntax tree, docstrings and comments aside, and every other non-document file byte-equal), and the GPU bounds were measured three times, with INT8 cosines of 0.917264, 0.917473 and 0.917557; those logs are not in this repository. PyTorch warns on first CUDA use that its published 2.14.1+cu130 wheels do not support this board's compute capability, 8.7; the summary quotes the warning's line that says no published build supports this GPU; the notes quote its first line; the `gpu_check` log holds all of it, and the code does not hide it. Which kernel image the driver runs is not reported. `python -m peddet_orin.gpu_check` decides by running whether the GPU build is usable: it compares a matmul and NMS against the CPU, and `tests/test_gpu.py` compares a full forward pass.
+The PyTorch FP32 row runs PyTorch on the GPU with TF32 turned off for cuDNN and matmul: the benchmark's PyTorch backend turns both off when it is built, and the GPU check process set both itself and read them back as False in every judged run, as the notes show; the eval and benchmark logs record neither flag. On this board a numerical test cannot tell TF32 from FP32: by the author's record of one board run of `scripts/gpu_bounds.py` before its TF32 line was dropped (the log's sha256 begins `0fb14a18dc74f700`, as the bounds' comments in `tests/test_gpu.py` cite), the seeded network's relative error against the CPU was 1.13e-5 with TF32 on and 1.35e-5 with it off. So the flags are the record that TF32 was off, the test that was meant to show it is dropped, and `QUEUE.md` lists a check that can fail. By the author's record, the GPU suite, the 14 tests in `tests/test_gpu.py` (its 8 GPU tests and 6 CPU-only cases), passed on the board with 0 skipped on 2026-11-28 (14 passed in 1550.62 s), at the unquieted pass's commit, whose `src/` tree and `tests/test_gpu.py` are this release's by the author's record (`git rev-parse v0.1.2:src` gives `aa91e987cba62529bf7da652f4fd2bc7ee810e8c`, and `git rev-parse v0.1.2:tests/test_gpu.py` gives `3d51294af468bc254204c17ffa775618bfe26806`), and the GPU bounds were measured three times, with INT8 cosines of 0.917264, 0.917473 and 0.917557; those logs are not in this repository. Each INT8 cosine is the lowest cosine similarity, over the outputs, between an INT8 engine and a TensorRT FP32 engine built from the tests' seeded, unweighted network, the INT8 one calibrated on synthetic images, on the tests' seeded batch (`scripts/gpu_bounds.py`, `tests/test_gpu.py`); it does not measure the COCO-weighted model, and why it sits near 0.917 is not known. PyTorch warns on first CUDA use that its published 2.14.1+cu130 wheels do not support this board's compute capability, 8.7; the summary quotes the warning's line that says no published build supports this GPU; the notes quote its first line; the `gpu_check` log holds all of it, and the code does not hide it. Which kernel image the driver runs is not reported. `python -m peddet_orin.gpu_check` decides by running whether the GPU build is usable: it compares a matmul and NMS against the CPU, and `tests/test_gpu.py` compares a full forward pass.
 
 Peak process RSS is each benchmark process's own. Every benchmark process loads the PyTorch detector, the TensorRT ones included, to take its postprocess settings (`src/peddet_orin/benchmark.py`), so the TensorRT rows' RSS includes the PyTorch model. Peak process RSS does not fully capture memory allocated on the device. System RAM rise, the highest system-wide RAM during timing minus the mean over the 3 s just before timing, is in the logs but not in the table: it includes any other activity on the board and does not reproduce between runs.
 
 <!-- int8:begin -->
-Over the median of the 3 quieted runs, the INT8 engine p50 is lower than FP16's, 3.64 against 3.84 ms, and its end-to-end p50 is higher than FP16's, 63.38 against 58.71 ms; FP16's and INT8's per-repeat end-to-end ranges in the notes do not overlap in any of the 3 runs. The FP16 engine p50 is 6.5% of its end-to-end p50; the rest is image decoding, preprocessing and postprocessing on the CPU. INT8 yields more person detections after NMS on val2017 than FP16, 398824 against 364926, the medians of the judged runs' `detections` counts in the eval logs. Whether more detections give the postprocess more work during the benchmark is a hypothesis: no profile here separates it from run-to-run variation. R-11 cannot order INT8 and FP16: the engine p50 tolerance, 10%, is wider than their 5.5% difference, computed from the rounded figures shown and the end-to-end p50 tolerance, 15%, is wider than their 8.0% difference, computed from the rounded figures shown, so a re-measure within the tolerances does not confirm which of the two is faster.
+Over the median of the 3 quieted runs, the INT8 engine p50 is lower than FP16's, 3.64 against 3.84 ms, and its end-to-end p50 is higher than FP16's, 63.38 against 58.71 ms; the notes give each run's own figures. The FP16 engine p50 is 6.5% of its end-to-end p50; the rest is image decoding, preprocessing and postprocessing on the CPU. INT8 yields more person detections after NMS on val2017 than FP16, 398824 against 364926, the medians of the judged runs' `detections` counts in the eval logs. Whether more detections give the postprocess more work during the benchmark is a hypothesis: no profile here separates it from run-to-run variation, and those counts are from the eval over all of val2017, while the benchmark times the first 200 of its images by name (`IMAGE_POOL_SIZE` in `benchmark.py`), whose detection counts no log records. R-11 cannot order INT8 and FP16: the engine p50 tolerance, 10%, is wider than their 5.5% difference, computed from the rounded figures shown as the slower over the faster and the end-to-end p50 tolerance, 15%, is wider than their 8.0% difference, computed from the rounded figures shown as the slower over the faster, so a re-measure within the tolerances does not confirm which of the two is faster.
 <!-- int8:end -->
 
 Across the 3 judged runs, the per-repeat end-to-end p50s of the three TensorRT rows overlap pairwise (FP16 58.13-62.64 ms, TensorRT FP32 60.17-62.60 ms, INT8 61.91-65.78 ms), so the order of their end-to-end columns can change between runs; within each run FP16's is below INT8's. Energy per frame is one figure per run, and the table gives no range for it.
 
-## Limitations
-
-- The INT8 row's engine is built with the FP16, INT8 and TF32 flags, so TensorRT may run layers in FP16 or TF32 where it finds them faster; no per-layer report shows how much of the engine runs in INT8.
-- One model, one dataset and one board. The numbers do not transfer to other Jetson modules, power modes or JetPack versions.
-- The export uses PyTorch's TorchScript-based ONNX exporter, which PyTorch has deprecated; `pyproject.toml` bounds torch below 2.15 for that reason.
-- CI runs on x86_64 CPUs only. The aarch64 build, the GPU tests and TensorRT run only on the Jetson, by hand, before a release.
-- Batch size 1 only.
-- PyTorch FP32 runs in PyTorch and FP16 and INT8 in TensorRT, so the gap between the PyTorch baseline and the other two is runtime and precision together, not precision alone. TensorRT FP32, the precision baseline, runs in the same runtime as FP16 and INT8, so it separates runtime from precision more closely, though not entirely (see Results). The PyTorch FP32 row runs on a PyTorch wheel without support for this board's compute capability, 8.7, so the TensorRT FP32 row is the FP32 reference for FP16 and INT8. Which kernel image the driver runs for the PyTorch FP32 row was not identified.
-- `jetson_clocks` is not run, memory clocks are not read, and a tegrastats reader thread runs in the timed process. For the judged runs, the QUIET gates and the measurement window (a span with the board quieted and its other workloads stopped for the runs) excluded, at the time each gate was read before its job, what the repeat block and the Provenance notes name: the board's other scheduled jobs and other host services, other processes over their CPU budget or not allowed, swap use and swap-outs, available memory under the bound, and a load1 at or above the gate's bound. During the jobs the gates did not hold: the one-minute load before timing reached 1.51 (run6 TensorRT FP32) and 1.03 (run8 INT8), and available memory fell below the 5859375 kB bound in every benchmark job, to 5462372 kB at the lowest, and to 4402472 kB in a build job. Swap stayed at 0 kB in every sampler line. They did not exclude the operating system's own processes or the tegrastats reader, so latencies still vary between runs, as the min-max notes show. The earlier run in `runs/` had no such gate.
-- The system RAM rise in each benchmark log is reported per run and not judged.
-- Power is the average of `tegrastats` VDD_IN readings during the timed end-to-end loop. It is the whole board's input power, not the GPU's alone, and no power was read for inference alone, so there is no energy figure at the engine rate.
-- Energy per frame divides that whole-board power by the end-to-end rate, so it includes the board's idle draw. The logs do not record the idle power, so no energy above idle is given.
-- Engine time is measured on the CPU around each inference call and includes the synchronous copies to and from device memory; no GPU-only kernel time is recorded. The per-stage engine time in each judged run's benchmark log is the nearest figure.
-- INT8 is calibrated on one set, 500 seeded train2017 images. INT8 accuracy with another calibration set was not measured here.
-- INT8 uses TensorRT's `IInt8EntropyCalibrator2`, which TensorRT deprecated in 10.1 in favour of explicit quantization; it still builds with 10.16.2.10, and its deprecation warning is filtered from the build output.
-- The INT8 GPU tests check that each engine builds, runs and gives outputs of the expected shapes with finite values; INT8 accuracy is measured by the COCO evaluation, not by those tests.
-- The ONNX export is checked against PyTorch on seeded random input, not on real images.
-- The COCO archives are checked against the MD5 and sha256 values pinned in `scripts/fetch_coco.py`; MD5 alone is not collision-resistant, sha256 is; the 500 calibration images are each checked by sha256 against `manifests/calibration_train2017.sha256`.
-- `scripts/compare_logs.py` prints each value to two decimals but judges the unrounded values, so a line can read as exactly at its tolerance and still be `OUT`.
-- The judged logs hold summaries (percentiles, means and counts), not the raw per-iteration timings or power readings; the sampler files under `runs-repeat/` hold one line per second, and their `pswpin` and `pswpout` fields count pages from the board's boot, so a run's swap-outs are the change between its lines. A benchmark run from the 0.1.1 release commit on also writes a raw side file beside its log.
-- Each run exports the ONNX graph once and builds its engines from it; the judged logs record each engine's sha256, not the ONNX file's, which logs written from the 0.1.1 release commit on also record.
-- The end-to-end columns are bound by the CPU: in the TensorRT rows of the judged runs the postprocess stage alone is 74.8-80.7% of a frame's end-to-end p50, and the CPU clock samples of the main benchmarks show policy0 at its 1728 MHz maximum in 98.6-100% of samples and policy4 at 729.6 MHz, its lowest recorded clock, in 98.4-99.8%, both under the `schedutil` governor; the logs do not record which cores each policy covers.
-- By the author's records, swap was off for the judged runs, so the QUIET gates' swap terms could not fail. The logs show 0 kB of swap in use at every gate and in every sampler line, and no page swapped out during the runs; no log records whether swap was on.
-- R-11 judges 3 runs, each against a median it is part of, with tolerances far wider than their spread: the largest end-to-end p50 deviation from the median is 5.9% (FP16, run6) against a 15% tolerance. Passing it shows that the runs agree, not how precise the numbers are.
-- The Quickstart's `apt install` line pins no versions: it installs what the JetPack 7 repositories serve at the time. The versions the measured board had are named beside it.
-- Responsible use: this measures a pretrained COCO person detector on one board; it is not a tested product. It is not meant for surveillance or for monitoring people without their consent. Its accuracy was not measured across age, skin tone, body type, clothing, pose or disability. It misses people and reports false detections, at rates the AP figures only summarise. Its output is not fit for safety- or security-critical use, or for decisions about individuals, without a person who checks each result.
-
-## Hardware and software
-
-The results were measured with this stack. Each run log records the Jetson Linux release string, the power mode (or `UNREADABLE` when it could not be read) and the Python, PyTorch, torchvision, CUDA, TensorRT, ONNX, ONNX Runtime and peddet-orin versions it ran with; the judged runs' logs also record the numpy, Pillow, pycocotools and libjpeg versions. The board and JetPack rows come from the board's documentation, not from the logs.
-
-| Component | Version |
-|---|---|
-| Board | Jetson Orin Nano Super by the author's record (the logs' Jetson Linux release string reads `BOARD: generic`), GPU compute capability 8.7 |
-| JetPack | 7 by the author's record; Jetson Linux R39 revision 2.1, as the logs' release string records |
-| Power mode | `MAXN_SUPER` (mode 2), as every judged benchmark log records |
-| CUDA | runtime 13.0, from the PyTorch `cu130` wheels; driver 13.2, as the judged runs' `gpu_check` logs record it |
-| TensorRT | 10.16.2.10, from the JetPack system Python |
-| Python | 3.12 |
-| PyTorch / torchvision | 2.14.1+cu130 / 0.29.1+cu130 |
-| ONNX / ONNX Runtime | 1.23.2 / 1.31.1 |
-
-The judged runs used Pillow 13.0.0, the pinned release; JPEG decoding by Pillow is inside the end-to-end timings, not the engine timings.
-
-CI runs the CPU tests on Ubuntu 24.04 x86_64 with Python 3.11 and 3.12; other Linux systems are not tested. See "Continuous integration" below.
-
 ## Judged runs
 
-How the median in [Results](#results) was judged, with the gate, memory, swap, temperature and sampler records of each judged run, all generated from the logs and host records in `runs-repeat/`. By the author's record, each gate line records 3 scheduled jobs allowed by name.
+How the median in [Results](#results) was judged, with the gate, memory, swap, temperature and sampler records of each judged run, all generated from the logs and host records in `runs-repeat/` by `scripts/generate_table.py`, which also writes a few fixed sentences of its own. By the author's record, each gate line records 3 scheduled jobs allowed by name.
 
 <!-- repeats:begin -->
-R-11 checks that the 3 quieted runs run6, run7, run8 in `runs-repeat/`, at commit `8427133`, agree with their median: a metric is IN when every judged run is within its tolerance of the median, and OUT otherwise. Each run is part of the median it is judged against, so this is the judged runs' consistency, not a re-measure from a fresh clone; `scripts/compare_logs.py` checks a re-measure against the same median and tolerances. The tolerances are the `PRD.md` values in `scripts/compare_logs.py`, unchanged. The spread comes from 3 runs on one board, which is not a population. avg_power_w is the board's input power, VDD_IN, as its sensor measures it. The earlier run in `runs/`, at `17a1ee2`, gave 0.1.0's table without the quieting; it is shown apart with the deviation from the median, an uncontrolled before-and-after difference that also takes in code and library changes, and not judged.
+R-11 checks that the 3 quieted runs run6, run7, run8 in `runs-repeat/`, at commit `8427133`, agree with their median: a metric is IN when every judged run is within its tolerance of the median, and OUT otherwise. Each run is part of the median it is judged against, so this is the judged runs' consistency, not a re-measure from a fresh clone; `scripts/compare_logs.py` checks a re-measure against the same median and tolerances. The tolerances are the `PRD.md` values in `scripts/compare_logs.py`, unchanged. The spread comes from 3 runs on one board, which is not a population. avg_power_w is the module's input power (tegrastats VDD_IN), which does not include the carrier board's own loads. The earlier run in `runs/`, at `17a1ee2`, gave 0.1.0's table without the quieting; it is shown apart with the deviation from the median, an uncontrolled before-and-after difference that also takes in code and library changes, and not judged.
 
-Each judged run's QUIET gate ran at its start and before each benchmark, after a settle; each gate passed on the try shown, and its passing line records: 0 scheduled jobs or path units active other than the ones allowed by name, 0 other processes over their CPU budget or not allowed, 0 other host services active, 0 kB of swap used, 0 pages swapped out during the settle; 3 scheduled jobs allowed by name; load1 below 1.0; available memory at least 5859375 kB.
-2 of the 3 judged runs had a gate below the earlier attempts' bound of 6.5e9 bytes, 6347657 kB, and would not have run under it.
+Each judged run's QUIET gate ran at its start and before each benchmark, after a settle; each gate passed on the try shown, and its passing line records: 0 scheduled jobs or path units active other than the ones allowed by name, 0 other processes over their CPU budget or not allowed, 0 of the 3 watched host services active (2 of the host's job services and the window's own release), 0 kB of swap used, 0 pages swapped out during the settle; 3 scheduled jobs allowed by name; load1 below 1.0; available memory at least 5859375 kB.
+2 of the 3 judged runs had a gate below the earlier attempts' bound of 6.5e9 bytes, 6347657 kB, and would have failed their first try under it.
 
 | Run | Gate | Try | load1 | Available memory (kB) |
 |---|---|---|---|---|
@@ -224,7 +311,7 @@ Each judged run's QUIET gate ran at its start and before each benchmark, after a
 | end_to_end_p50_ms | INT8 | 63.38 | 63.38 | 62.11 | 65.67 | 62.11-65.67 | 3.56 | 15% | IN | 78.33 (+23.6%) |
 | avg_power_w | INT8 | 7.01 | 7.01 | 7.03 | 7.01 | 7.01-7.03 | 0.02 | 10% | IN | 8.66 (+23.5%) |
 
-R-11 is met for every judged metric among the quieted runs.
+Every quieted run lies within R-11's tolerance of the median above; the median is one of the three runs, so this reports how far they spread, not a pass.
 
 Each judged run's state before any measurement, from the first sample of its first GPU job:
 
@@ -232,7 +319,7 @@ Each judged run's state before any measurement, from the first sample of its fir
 - run7 first sample, 2026-11-18T10:59:43Z: available memory 6249 MiB, swap used 0 kB, temperatures (C) cpu-thermal 52.1, gpu-thermal 52.4, soc0-thermal 51.6, soc1-thermal 52.6, soc2-thermal 50.8, tj-thermal 52.6.
 - run8 first sample, 2026-11-18T12:21:30Z: available memory 6139 MiB, swap used 0 kB, temperatures (C) cpu-thermal 51.7, gpu-thermal 52.3, soc0-thermal 51.4, soc1-thermal 52.4, soc2-thermal 50.8, tj-thermal 52.5.
 
-Memory, swap and temperature of each judged run's main benchmark jobs, sampled every 1 s by the host's sampler script, a separate process, over the whole job, warm-up included; runs shown apart had no sampler. The thermal zones are the ones whose readings the records hold: cpu-thermal, gpu-thermal, soc0-thermal, soc1-thermal, soc2-thermal, tj-thermal.
+Memory, swap and temperature of each judged run's main benchmark jobs, sampled about every 1 s, with one more sample at the job's end, by the host's sampler script, a separate process, over the whole job, warm-up included; runs shown apart had no sampler. The thermal zones are the ones whose readings the records hold: cpu-thermal, gpu-thermal, soc0-thermal, soc1-thermal, soc2-thermal, tj-thermal.
 
 | Run | Precision | Swap used at start (kB) | Pages swapped out | Lowest available memory (MiB) | Highest temperature (C) |
 |---|---|---|---|---|---|
@@ -310,118 +397,7 @@ RAM was not a constraint in runs 6-8: the lowest available memory during any job
 
 ### Provenance
 
-- Each cell is the median over the judged quieted runs listed in the notes, on one board; the notes name the commit and package version their logs record. Each cell's median is taken on its own, so the cells of one row can come from different runs and their engines. Every environment field the logs record is identical across the 51 judged logs; the generator does not require it, and `scripts/compare_logs.py` fails a re-measure whose torch, TensorRT or CUDA version differs. A benchmark pools three timed repeats of its loop. At that commit, INT8 engines are built with the FP16 flag as well as INT8, the benchmark's full-frame image check is outside its timed loop, ONNX Runtime is imported where it is used, and the logs record per-stage times, engine hashes, the postprocess settings and the numpy, Pillow, pycocotools and libjpeg versions. The release commit changes code since that commit, as the first screen names and `CHANGELOG.md` lists. The run log loads ONNX Runtime to record its version when it writes the log, after the benchmark has read its peak process RSS, so the RSS in the table does not include it. 0.1.0's table was measured at `17a1ee2` from one run on a host that was not quieted.
-- Every log records its commit, whether the tree was dirty, the start and end times, the Jetson Linux release string, and the Python, PyTorch, torchvision, CUDA, TensorRT, ONNX, ONNX Runtime and peddet-orin versions, and from 0.1.1 on the numpy, Pillow, pycocotools and libjpeg versions. The table uses only clean logs, all from one commit.
-- The power mode in each benchmark note is what `nvpmodel -q` reported, or `UNREADABLE` when it was not read; the notes say which for the judged runs. `jetson_clocks` was not run, since it needs root. During timing a separate process samples the GPU's devfreq clock and each CPU frequency policy's clock every 200 ms; the notes give each governor and how many samples were at that clock's maximum. Memory clocks are not read.
-- The one-minute load average in the notes is read just before timing starts, so it shows what else was running then. It is read after the benchmark's warm-up, so it can be higher than the load the benchmark's QUIET gate read before the job began. The number of other GPU processes could not be read, and is recorded as `UNREADABLE`.
-- By the run script's record, the measurements ran one at a time, at normal priority. Every log records the number of other GPU processes as `UNREADABLE`: the count was not read. The code at `8427133` asked NVML through `pynvml` and recorded any error, an import error included, as a bare `UNREADABLE`, so the judged logs do not say why; this release's code records the reason, as `UNREADABLE:import` or `UNREADABLE:` and the NVML error's class (`src/peddet_orin/runlog.py`). By the author's record, `pynvml` was importable on the board, from the system Python's packages, so the NVML query raised; `pynvml` is not in the pinned locks; the QUIET gates checked scheduled jobs, other processes over their CPU budget, other host services, swap, available memory and load, not the GPU.
-- `tests/test_readme_table.py` fails if the results block differs from what `scripts/generate_table.py` makes of the logs.
-- The judged runs are run6, run7 and run8 of one measurement window on 2026-11-18 (UTC); their QUIET and sampler records run from 09:37:29 to 10:55:42 (run6), 10:59:43 to 12:17:29 (run7) and 12:21:30 to 13:39:45 (run8). By the author's host records, which are not in this repository, each run ran once in this window.
-- The judged runs were measured at commit `8427133`, the parent of the release commit. The release commit changes code since then: the first screen names each changed file, and `CHANGELOG.md` lists each change.
-- `runs-superseded/` holds run3, run4, run5, the judged runs of an earlier window at `025171d`, kept with their QUIET and sampler files and not judged: they were measured on 2026-11-15, before the INT8 engine was built with the FP16 flag on 2026-11-16 and the full-frame image check was moved out of the benchmark's timed loop the same day, so their INT8 numbers and all their end-to-end times measure code that this release no longer runs. Why their INT8 person AP is 26.74, not 26.83, is not known: the earlier run in `runs/`, whose INT8 engine was also built without the FP16 flag, scored 26.83.
-- The measurement attempts that are not judged runs are in `runs-attempts/`: the run logs, QUIET lines and sampler files each attempt wrote, as the host kept them, and a `STOP.txt` with the run script's lines from the attempt's start to where it stopped; a `RUN... DONE` line's `logs=` counts the run directory's entries, so `run6-window1`'s `logs=12` is its 10 logs with `quiet.txt` and `sysmon/`. Their console transcripts are not included. `run6-attempt1` stopped at its GPU check because the lock that reserves the board for a measurement was not held, so the check refused to start, as its `STOP.txt` records with `gpu_check rc=75`. The attempts' 17 run logs, from `025171d` and `8ce8f5c`, pass the same log check as the committed runs (`tests/test_run_logs.py`). The root setup block and the setting of the memory bound are host records outside this repository.
-- By the same records, the bound was 6.0e9 bytes for every attempt of this window.
-- By the same records: five attempts stopped at a gate on available memory under the 6.5e9-byte bound (6347657 kB): run99 on 2026-11-14 at 23:46 UTC, and four on 2026-11-15 at 10:27, 10:35, 17:42 and 17:45 UTC. The bound was then set to 6.0e9 bytes (5859375 kB) at 18:15 UTC, before any judged run, and every later attempt ran under it. The judged runs' lowest gate readings were 6406120 kB (run6), 6289976 kB (run7) and 6293360 kB (run8).
-- By the same records, every quieted measurement attempt, in order. Each start of a measurement block is a row, including those that stopped before any run.
-
-  | Date (UTC) | Attempt | Commit | Memory bound | Outcome | Logs |
-  |---|---|---|---|---|---|
-  | 2026-11-14 | runs 1 and 2 | `025171d` | none | each wrote its 10 logs; their gate lines record load terms only, with no swap or memory term; not judged | on the host only |
-  | 2026-11-14 | run 3, first attempt, 21:39 UTC | `025171d` | none | stopped at its first gate after 10 tries, with 256 kB of swap in use, before any run | `runs-attempts/run3-attempt1/`: gate lines only |
-  | 2026-11-14 | run99, 23:46 UTC | `025171d` | 6.5e9 bytes | stopped at its first gate after 10 tries, on swap in use and available memory, before any run | `runs-attempts/run99/`: gate lines only |
-  | 2026-11-15 | three launches, 10:24, 10:27 and 10:35 UTC | - | 6.5e9 bytes | the first refused at its start, another workload running; the other two stopped at the first gate on available memory; all before any run | none |
-  | 2026-11-15 | one launch, 14:27 UTC | - | 6.5e9 bytes | refused at its start, another workload running, before any run | none |
-  | 2026-11-15 | run 3, 14:38 UTC | `025171d` | 6.5e9 bytes | stopped at a QUIET gate that read 1024 kB of swap in use; runs 4 and 5 did not start | `runs-attempts/run3-attempt2/`: 7 logs |
-  | 2026-11-15 | run 3, two attempts, 17:42 and 17:45 UTC | - | 6.5e9 bytes | stopped at the first gate on available memory, before any run | none |
-  | 2026-11-15 | runs 3, 4 and 5 | `025171d` | 6.0e9 bytes | each completed; superseded | `runs-superseded/` |
-  | 2026-11-17 | run 6, two attempts | `8ce8f5c` | 6.0e9 bytes | stopped at the GPU check, then at the first attempt's leftover directory | `runs-attempts/run6-attempt1/` and `run6-attempt2/`: no run logs |
-  | 2026-11-17 | run 6, third attempt, and run 7 | `8ce8f5c` | 6.0e9 bytes | run 6 completed; run 7 did not start; not judged, since one run is not a set | `runs-attempts/run6-window1/`: run 6's 10 logs |
-  | 2026-11-17 | runs 6, 7 and 8 in one window | - | 6.0e9 bytes | stopped while stopping the board's other workloads, before any run | none |
-  | 2026-11-18 | runs 6, 7 and 8 in one window | `8427133` | 6.0e9 bytes | each completed; judged | `runs-repeat/` |
-
-  The earlier run in `runs/`, at `17a1ee2` on 2026-11-14, was not quieted and is not in this table.
-- By the author's records, the completed runs that were not judged gave, from their logs on the host (engine p50 / end-to-end p50 in ms, person AP): runs 1 and 2 at `025171d`, FP32 30.27 / 88.02 and 30.15 / 89.40, 28.01 and 28.01; FP16 3.83 / 63.74 and 3.82 / 60.79, 27.99 and 28.02; INT8 3.65 / 66.27 and 3.65 / 64.74, 26.74 and 26.74. Run 6 of 2026-11-17 at `8ce8f5c`: FP32 29.96 / 86.41, 28.01; FP16 3.83 / 58.95, 28.01; INT8 3.66 / 61.85, 26.83. Runs 1 and 2's logs are not in this repository; that run 6's are in `runs-attempts/run6-window1/`.
-- By the same records, the window was set up by a root shell block that is not in this repository. It stopped the board's other workloads before the runs, 16 scheduled timer and path units at 09:33:11 among them, which it started again at 13:39:55, after the third run; it stopped eight host services (the container runtime, snap, firmware update and jtop) before the runs and started them again after them; it turned swap off, set swappiness to 1 and waited 120 s before each run, and no process was killed for memory. Each run's first QUIET gate read 6576500, 6412132 and 6293360 kB of available memory, above the bound of 5859375 kB, and no gate or sampler line shows a page swapped out.
-
-## Quickstart
-
-This needs a Jetson Orin on JetPack 7; JetPack 6 is not supported, as its Python is older than the package's `requires-python` and the board lock pins CUDA 13 wheels. Install these system packages with `sudo apt install python3.12-venv python3-libnvinfer nvidia-l4t-nvpmodel nvidia-l4t-tools`, at the versions the measured board had: `python3.12-venv` 3.12.3 for the venv; from JetPack, `python3-libnvinfer` 10.16.2.10 for TensorRT, and `nvidia-l4t-nvpmodel` and `nvidia-l4t-tools` 39.2.1 for `nvpmodel` and `tegrastats`. The board's `python3-numpy` 1.26.4 equals the numpy pin, so the venv uses it; without it, pip installs the pinned numpy. Run the commands from the repository root:
-
-```sh
-git clone https://github.com/ahmedhassan-eng/peddet-orin.git
-cd peddet-orin
-export TORCH_HOME="$PWD/.cache/torch" PIP_CACHE_DIR="$PWD/.cache/pip" XDG_CACHE_HOME="$PWD/.cache/xdg"
-export MPLCONFIGDIR="$PWD/.cache/mpl" CUDA_CACHE_PATH="$PWD/.cache/cuda"
-python3.12 -m venv .venv --system-site-packages
-. .venv/bin/activate
-pip install --require-hashes -r constraints/jetson-orin.lock
-pip install --no-deps --no-build-isolation -e .
-```
-
-The venv uses `--system-site-packages` because TensorRT 10.16.2.10 comes from the JetPack system Python. `constraints/jetson-orin.txt` pins every package that pip installs into the venv, and `constraints/jetson-orin.lock`, made from it by `scripts/lock_hashes.py`, adds the sha256 of every file of each pinned release, so `--require-hashes` installs exactly that set and refuses any other file for them; the system Python's packages, which `--system-site-packages` exposes, are not checked. TensorRT, and numpy, whose system version equals its pin, are used from the system.
-
-The package runs from this source checkout, not from an installed wheel. Its commands find the checkout two levels above the package, or the directory `PDORIN_ROOT` names, and refuse to start anywhere else. `python -m peddet_orin` lists the commands; each is also installed as a script named `peddet-orin-` and the command, with `_` written as `-`, for example `peddet-orin-engine-build`. Set `PDORIN_DEBUG=1` to turn on diagnostic logging and profiling.
-
-Run the tests. `tests/network_guard.py` refuses an internet connection from the test process; it does not guard a subprocess a test starts or direct use of the C-level `_socket` module. On the Jetson, the GPU and TensorRT tests in `tests/test_gpu.py` run too, so the suite takes longer while it builds TensorRT engines. `PDORIN_REQUIRE_GPU=1` makes a GPU or TensorRT test that skips, for want of a CUDA device or TensorRT, fail the run instead:
-
-```sh
-PDORIN_REQUIRE_GPU=1 python -m pytest -rs
-```
-
-Export the network and build an FP16 engine. This downloads the pretrained weights once, and checks their sha256 before every load:
-
-```sh
-python -m peddet_orin.export
-python -m peddet_orin.engine_build --precision fp16
-```
-
-## Reproduce the results
-
-After the quickstart, fetch the data over HTTPS, check the GPU, then build and measure. `nvpmodel` and `tegrastats` must be on `PATH`; `nvpmodel` lives in the system sbin directory, which a user's `PATH` may leave out. A log records `UNREADABLE` for anything it cannot read, so a `power_mode` of `UNREADABLE` usually means `nvpmodel` was not found; it is also recorded when `nvpmodel -q` fails, times out or prints nothing. Run the measurements from a clean tree, one at a time, with nothing else using the GPU.
-
-The judged runs were measured on a quieted board, and a re-measure is comparable with them only under the same conditions. These are prerequisites, not steps the commands take:
-
-- Power mode `MAXN_SUPER` (`sudo nvpmodel -m 2`), with `nvpmodel` on `PATH` so every log records it.
-- The GPU's devfreq governor reads `performance`, as every judged benchmark log records; the CPU governors are left at `schedutil`. `jetson_clocks` is not run.
-- Swap off; the docker, containerd, snapd, fwupd and jtop services stopped; no scheduled job, other workload or other GPU process running.
-- Before each benchmark, after a 120 s settle: a one-minute load average below 1.0, no swap in use and none swapped out, and at least 6.0 x 10^9 bytes of available memory.
-
-The judged runs were made that way: a root setup block applied the first three items (that no other GPU process ran is the author's record, since every log records the other-GPU-process count as `UNREADABLE`), and a run script outside this repository ran the commands below once per run, checked the last item before each benchmark as a QUIET gate, and recorded each gate's terms in `runs-repeat/<run>/quiet.txt`. This repository does not include or run those host scripts. `scripts/host/quiet.py` (the QUIET gate and the sampler) and `scripts/host/host_setup.py` (the root setup) are generic equivalents written after the judged runs, not the scripts that ran them, and no judged run used them. `compare_logs.py` does not check the quieting, so a re-measure made without it is not comparable with the judged runs. The earlier run in `runs/` was made without the quieting; its deviation from the judged median, shown in the repeat block, is up to 28% on the FP16 end-to-end p50; it ran on another day and commit at a one-minute load of 3.9-5.5, so the deviation is an uncontrolled before-and-after difference that also takes in code and library changes: between them the full-frame image check left the timed loop (`1c21082`) and the board's Pillow went from 12.3.0 to 13.0.0, as `constraints/jetson-orin.txt` pinned at each commit. It does not measure what the quieting is worth.
-
-```sh
-python scripts/fetch_coco.py annotations
-python scripts/fetch_coco.py val
-python scripts/fetch_coco.py calibration
-
-python -m peddet_orin.gpu_check
-python -m peddet_orin.export
-python -m peddet_orin.engine_build --precision fp16
-python -m peddet_orin.engine_build --precision int8
-python -m peddet_orin.engine_build --precision fp32-trt
-
-python -m peddet_orin.evaluate --precision fp32
-python -m peddet_orin.evaluate --precision fp16
-python -m peddet_orin.evaluate --precision int8
-python -m peddet_orin.evaluate --precision fp32-trt
-
-python -m peddet_orin.benchmark --precision fp32
-python -m peddet_orin.benchmark --precision fp16
-python -m peddet_orin.benchmark --precision int8
-python -m peddet_orin.benchmark --precision fp32-trt
-
-python -m peddet_orin.benchmark --precision fp32 --postprocess deploy
-python -m peddet_orin.benchmark --precision fp16 --postprocess deploy
-python -m peddet_orin.benchmark --precision int8 --postprocess deploy
-python -m peddet_orin.benchmark --precision fp32-trt --postprocess deploy
-
-python scripts/compare_logs.py runs
-```
-
-By the author's record, the three `fetch_coco.py` lines were run as written on 2026-11-19 in a fresh clone on the measured board, at a commit whose `scripts/fetch_coco.py` is the released one, and each completed. The commands are in the order the judged runs' logs record, TensorRT FP32 after INT8 at each step and the deployment-style benchmark last. `compare_logs.py` judges the TensorRT FP32 evaluation and benchmark logs and reports the deployment-style ones without judging them. On a board that is not quieted, the power and end-to-end lines may read OUT.
-
-Each command writes a JSON log to `runs/`. A re-measure in this checkout therefore changes what the suite reads: with a new log in `runs/`, `tests/test_readme_table.py` fails, since the README's blocks are built from the committed logs. Run a re-measure in a separate clone, or move its logs out of `runs/` before running the tests. The results table is built from the judged runs committed under `runs-repeat/`, and `python scripts/generate_table.py --write` rebuilds it from them, refusing a benchmark log that times fewer than 3 repeats (`PRD.md` R-12); a re-measure does not run it, since it would show the re-measure's logs in `runs/` as the earlier run. `--data-dir`, `--engine`, `--onnx`, `--output` and `--calibration-dir` override the default locations, and `python -m peddet_orin.<command> --help` lists each command's options. A missing input stops a command with one line naming the command that makes it.
-
-The last command checks the re-measure against the published numbers. `python scripts/compare_logs.py <runs dir>` leaves out the logs committed under `runs/`, `runs-repeat/` and `runs-superseded/`, so the committed logs never stand in for a missing or failed one. It compares the newest eval and benchmark log of each precision with what the results table is built from, the median of the judged runs, applies the tolerances of `PRD.md` R-11 and prints one line per metric. TensorRT FP32 is judged, since the judged runs carry its logs. The deployment-style benchmark is never judged: it prints one REPORTED line per metric when the new logs carry it. It fails a precision with no new log, a dirty newest log, a log run with another runtime or other iteration counts, an INT8 build on another calibration path than the reference's, an eval or benchmark log whose engine sha256 differs from its precision's newest build's or that names no engine, a newest benchmark log whose torch, TensorRT or CUDA version differs from the reference's, and new logs from more than one commit. It also checks engine hashes: each new TensorRT eval and benchmark log must name the engine its precision's newest build log wrote, and a log or build that names none fails. It reads which logs are committed from git, at HEAD, so it runs in a git checkout and stops with one line in an unpacked archive.
+A benchmark pools three timed repeats of its loop. What each cell is a median of, what every log records, how the runs were set up and what the runs that were not judged gave are in [Provenance](docs/provenance.md).
 
 ## Continuous integration
 
@@ -462,6 +438,14 @@ peddet-orin/
 ├── constraints/
 │   ├── jetson-orin.lock             the same pins with the sha256 of every file
 │   └── jetson-orin.txt              every pin for the board venv
+├── docs/                            documents beside the README
+│   ├── data-and-licences.md         the data, weights and licences the benchmark uses
+│   ├── hardware-and-software.md     the board and software stack the results were measured with
+│   ├── judged-window-rule.md        the window rule, as amended, and its outcome; it selected no published run
+│   ├── limitations.md               what the measurements do not cover
+│   ├── provenance.md                what each published cell is a median of and what every log records
+│   ├── quickstart.md                installing the package on the board
+│   └── reproduce.md                 the conditions and commands to re-measure the results
 ├── manifests/
 │   └── calibration_train2017.sha256  the 500 calibration images and their sha256 hashes
 ├── requirements/
@@ -469,24 +453,25 @@ peddet-orin/
 │   ├── ci-cpu.txt                   the CPU-only set for CI
 │   ├── pip-audit.lock               pip-audit and its dependencies, with hashes
 │   └── pip-audit.txt                the pip-audit release CI audits with
-├── runs-attempts/                   the measurement attempts that are not judged runs, each with where it stopped
+├── runs-attempts/                   the attempts and complete runs that were not judged, most with where they stopped
 ├── runs-repeat/                     the judged runs the results table is built from, with their QUIET lines and samples
-├── runs-superseded/                 earlier judged runs, replaced by those under runs-repeat/ and kept with their files
+├── runs-superseded/                 complete runs, not judged, replaced by those under runs-repeat/ and kept with their files
+├── runs-unquieted/                  one unquieted pass of this release's code on the board; not judged, in no table
 ├── runs/                            the earlier run's JSON logs, one per measurement, shown apart from the judged runs
 ├── scripts/
 │   ├── host/                        generic QUIET gate, sampler and root setup, written after the judged runs; not the scripts that ran them
-│   │   ├── host_setup.py            quiets a host for a window as root, and restores it, from a units file
+│   │   ├── host_setup.py            quiets a host for a window as root, and starts its units again, from a units file
 │   │   └── quiet.py                 the QUIET gate and the host sampler
 │   ├── check_planted_defects.py     plants each registered defect and checks that its test fails
 │   ├── ci_local.sh                  runs the CI matrix locally, one venv per Python version
 │   ├── compare_logs.py              checks a re-measure against the judged median within the PRD tolerances
 │   ├── fetch_coco.py                fetches COCO 2017 over HTTPS from COCO's S3 bucket, path-style, into data/
-│   ├── generate_table.py            writes the README's generated blocks from runs/, runs-repeat/ and runs-superseded/
+│   ├── generate_table.py            writes the README's generated blocks from runs/, runs-repeat/, runs-superseded/ and runs-attempts/
 │   ├── generate_tree.py             writes this tree from git ls-files
 │   ├── gpu_bounds.py                measures on the board what the GPU tests' bounds are set from
 │   ├── lock_hashes.py               writes a hashed .lock beside a pin file
-│   ├── recompute_ap.py              recomputes an eval log's AP from its detections file; logs written from the 0.1.1 release commit on, the committed ones carry none
-│   └── recompute_stats.py           recomputes a benchmark log's figures from its raw side file; logs written from the 0.1.1 release commit on, the committed ones carry none
+│   ├── recompute_ap.py              recomputes an eval log's AP from its detections file; logs written from the 0.1.1 release commit on, the judged logs and those in runs-unquieted/ carry none
+│   └── recompute_stats.py           recomputes a benchmark log's figures from its raw side file; logs written from the 0.1.1 release commit on, the judged logs carry none, those in runs-unquieted/ do
 ├── src/
 │   └── peddet_orin/                 export, engine builds, evaluation, benchmarks and run logs
 ├── tests/                           CPU tests, GPU and TensorRT tests, and the repository-rule tests
@@ -507,14 +492,6 @@ peddet-orin/
 ```
 <!-- tree:end -->
 
-## Data, weights and licences
-
-This project uses the [COCO 2017](https://cocodataset.org) dataset. The COCO annotations are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), and the images remain under their own Flickr terms ([COCO terms of use](https://cocodataset.org/#termsofuse)). The images and annotations are fetched over HTTPS from COCO's S3 bucket, by its path-style address, into `data/` and are not redistributed here. The calibration set is 500 train2017 images chosen by a fixed seed, listed with their sha256 hashes in `manifests/calibration_train2017.sha256`.
-
-The pretrained weights, torchvision's `SSDLite320_MobileNet_V3_Large_Weights.COCO_V1`, are downloaded at run time and are not committed. They load only after their full sha256 matches the value pinned in `src/peddet_orin/model.py`, and only as tensors. torchvision's code is [BSD 3-Clause](https://github.com/pytorch/vision/blob/main/LICENSE). The weights were trained on COCO; their source is [torchvision's model documentation](https://pytorch.org/vision/stable/models/generated/torchvision.models.detection.ssdlite320_mobilenet_v3_large.html). Check it and the COCO terms before you reuse them.
-
-The code is licensed under Apache-2.0 AND BSD-3-Clause: Apache-2.0 for the project, and BSD-3-Clause for the parts of `src/peddet_orin/postprocess.py` that follow torchvision's code, as its SPDX line says. See `LICENSE` and `NOTICE`.
-
 ## How to cite
 
 If you use this software or its results, please cite it. `CITATION.cff` holds the metadata, and GitHub shows it as "Cite this repository". In BibTeX:
@@ -523,7 +500,7 @@ If you use this software or its results, please cite it. `CITATION.cff` holds th
 @software{hassan_peddet_orin_2026,
   author  = {Hassan, Ahmed},
   title   = {peddet-orin: person detection on a Jetson Orin Nano Super in FP32, FP16 and INT8},
-  version = {0.1.1},
+  version = {0.1.2},
   year    = {2026},
   url     = {https://github.com/ahmedhassan-eng/peddet-orin}
 }
@@ -536,3 +513,7 @@ Built by AI coding agents under my direction ([Ahmed Hassan](https://github.com/
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md), the [code of conduct](CODE_OF_CONDUCT.md) and, for vulnerabilities, [SECURITY.md](SECURITY.md).
+
+## Licence
+
+The package's licence is `Apache-2.0 AND BSD-3-Clause`. One file is BSD-3-Clause as well as Apache-2.0: `src/peddet_orin/postprocess.py`, which follows torchvision's SSD postprocess; torchvision's copyright notice and BSD 3-Clause licence are in [NOTICE](NOTICE). Every other file is Apache-2.0 ([LICENSE](LICENSE)); `CITATION.cff` gives `Apache-2.0`, because CFF reads a list of licences as a choice between them. The data's terms, and where to check the pretrained weights' terms, are in [Data, weights and licences](docs/data-and-licences.md).

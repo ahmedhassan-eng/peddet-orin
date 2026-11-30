@@ -13,14 +13,17 @@ import pytest
 from peddet_orin import runlog
 
 # Every committed log: the earlier run in runs/, each judged or further run under runs-repeat/, any superseded run
-# under runs-superseded/, and the attempts under runs-attempts/, whose logs, from 025171d and 8ce8f5c, meet the same
-# rules: the optional keys newer code adds are checked only where present.
+# under runs-superseded/, the unquieted pass under runs-unquieted/, and the attempts under runs-attempts/, at any
+# depth, whose logs, from 025171d, 8ce8f5c and a
+# commit of the unpublished release branch, meet the same rules: the optional keys newer code adds are checked only
+# where present.
 RUNS = sorted(
     [
         *runlog.RUNS_DIR.glob("*.json"),
-        *(runlog.REPO_ROOT / "runs-attempts").glob("*/*.json"),
+        *(runlog.REPO_ROOT / "runs-attempts").glob("**/*.json"),
         *(runlog.REPO_ROOT / "runs-repeat").glob("*/*.json"),
         *(runlog.REPO_ROOT / "runs-superseded").glob("*/*.json"),
+        *(runlog.REPO_ROOT / "runs-unquieted").glob("*/*.json"),
     ]
 )
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
@@ -729,7 +732,7 @@ def test_the_committed_logs_include_every_judged_run():
 
 def test_the_committed_logs_include_every_attempt_log():
     assert {path.parent.name for path in RUNS} >= {"run3-attempt2", "run6-window1"}
-    assert sum(path.parent.parent.name == "runs-attempts" for path in RUNS) == 17
+    assert sum("runs-attempts" in path.parts for path in RUNS) == 38
 
 
 def test_the_cuda_runtime_and_driver_are_read_from_the_loaded_runtime(monkeypatch):

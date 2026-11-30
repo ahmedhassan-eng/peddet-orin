@@ -164,6 +164,7 @@ def test_the_repository_committed_logs_are_all_known():
     assert len(identities) >= 40
 
 
+@needs_checkout
 def test_a_committed_attempt_log_never_stands_in_for_a_re_measure():
     attempt = sorted((compare_logs.generate_table.REPO_ROOT / "runs-attempts" / "run6-window1").glob("*.json"))[0]
     assert compare_logs._identity(json.loads(attempt.read_text())) in compare_logs.committed_identities()
@@ -415,7 +416,7 @@ def test_judged_runs_that_disagree_on_builder_flags_stop_the_median(tmp_path):
 
 def test_the_reproduce_block_makes_every_judged_log_before_it_compares():
     # A reader who runs the block top to bottom must have every log compare_logs judges before it runs.
-    text = generate_table.README.read_text()
+    text = (generate_table.REPO_ROOT / "docs" / "reproduce.md").read_text()
     blocks = [block.split("```", 1)[0] for block in text.split("```sh\n")[1:]]
     block = next(block for block in blocks if "python scripts/compare_logs.py runs" in block)
     commands = [command for command in block.splitlines() if command.startswith("python ")]
@@ -557,3 +558,45 @@ def test_a_missing_engine_hash_fails(tmp_path):
     status, lines = run(tmp_path / "unhashed", [*unhashed, _int8_build()], reference)
     assert status == 1
     assert line(lines, "benchmark", "int8", "engine_sha256").endswith(" OUT")
+
+
+def test_one_precision_on_another_library_fails_even_when_the_newest_benchmark_matches(tmp_path):
+    logs = complete()
+    newest = max((log for log in logs if log["kind"] == "benchmark"), key=lambda log: log["end_utc"])
+    other = next(log for log in logs if log["kind"] == "eval" and log["precision"] != newest["precision"])
+    other["environment"] = {**other["environment"], "torch": "9.9.9"}
+    status, lines = run(tmp_path, logs)
+    assert status == 1
+    assert any(
+        line.startswith(f"COMPARE environment eval {other['precision']} torch ") and line.endswith(" OUT")
+        for line in lines
+    )
+
+
+def test_the_newest_benchmark_is_checked_against_its_own_published_log(tmp_path):
+    # The newest benchmark matches the reference log but not its own precision's published log: that is OUT too.
+    reference = published(tmp_path)
+    first = sorted(key for key in reference if key[0] == "benchmark")[0]
+    other = next(precision for precision in PRECISIONS if ("benchmark", precision) != first)
+    own = reference[("benchmark", other)]
+    reference[("benchmark", other)] = {**own, "environment": {**own["environment"], "torch": "9.9.9"}}
+    logs = complete()
+    for log in logs:
+        if log["kind"] == "benchmark" and log["precision"] == other:
+            log["end_utc"] = "2026-01-01T00:20:00Z"
+    (tmp_path / "newest").mkdir()
+    status, lines = run(tmp_path / "newest", logs, reference)
+    assert status == 1
+    assert f"COMPARE environment benchmark {other} torch published=9.9.9 new=value delta=n/a tol=- OUT" in lines
+
+
+def test_matching_libraries_add_no_environment_line(tmp_path):
+    status, lines = run(tmp_path, complete())
+    assert status == 0
+    assert not any(line.startswith("COMPARE environment") for line in lines)
+
+
+def test_the_committed_identities_refuse_a_tree_with_no_git_checkout(tmp_path):
+    # Why the tests that read the committed set carry @needs_checkout: outside a checkout the read stops.
+    with pytest.raises(generate_table.TableError, match="not a git checkout"):
+        compare_logs.committed_identities(tmp_path)

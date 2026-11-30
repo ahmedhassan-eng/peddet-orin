@@ -40,6 +40,6 @@ def test_package_version_agrees_with_pyproject():
 
 def test_a_bumped_pyproject_alone_is_detected():
     pyproject, changelog, citation = current()
-    assert 'version = "0.1.1"' in pyproject
-    found = versions(pyproject.replace('version = "0.1.1"', 'version = "0.1.2"'), changelog, citation)
+    assert 'version = "0.1.2"' in pyproject
+    found = versions(pyproject.replace('version = "0.1.2"', 'version = "0.1.3"'), changelog, citation)
     assert len(set(found.values())) == 2

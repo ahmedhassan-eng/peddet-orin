@@ -20,7 +20,7 @@ python -m pip install --require-hashes -r requirements/ci-cpu.lock
 python -m pip install --no-deps --no-build-isolation -e .
 ```
 
-On a Jetson Orin, follow the README's "Quickstart" instead, which installs the board's set from
+On a Jetson Orin Nano Super, follow the README's "Quickstart" instead, which installs the board's set from
 `constraints/jetson-orin.lock`. `requirements/ci-cpu.lock` and `constraints/jetson-orin.lock` are made from the `.txt` pin files beside them with
 `python scripts/lock_hashes.py <pin file> <lock file>` (add `--extra-index-url https://download.pytorch.org/whl/cu130`
 for the board's); after changing a pin, regenerate its lock. `requirements/pip-audit.lock` is not made by that script: it is a hashed
@@ -59,11 +59,14 @@ The suite also enforces the repository's own rules:
   `PDORIN_RELEASE_CHECK=1` is set, fails the run. Outside CI, the repository-rule tests may also skip in a release tarball (no `.git`)
   or a shallow clone, with exactly the reason `tests/strict_skips.py` names.
   With `PDORIN_REQUIRE_GPU=1`, as on the board, the GPU and TensorRT tests may not skip either.
-- `tests/test_readme_table.py`: the README results table is exactly what the logs in `runs/`, `runs-repeat/` and `runs-superseded/` generate.
+- `tests/test_readme_table.py`: the README results table is exactly what the logs in `runs/`, `runs-repeat/`, `runs-superseded/` and `runs-attempts/` generate.
 - `tests/test_changelog.py`: `CHANGELOG.md` has a dated entry with a release link for every version.
 - `tests/test_doc_test_refs.py`: every test file and test name a tracked document cites exists and is collected.
 - `tests/test_prd_coverage.py`: every requirement in `PRD.md` names a test that runs in CI.
-- `tests/test_commit_ids.py`: every commit id a tracked file cites, such as a run log's, is in the history.
+- `tests/test_commit_ids.py`: every commit id the test's patterns find in a tracked file (a run log's `commit` field,
+  or a 7- to 40-digit hex id after a lowercase `commit`, `commits` or `at`; either counts only when it holds a letter
+  and a digit) is in the history, except three ids of the unpublished release branch that only the records under
+  `runs-attempts/` and `runs-unquieted/` cite; the test names them and allows them there only.
 - `tests/test_planted_defects.py`: every entry in `tests/planted_defects.py` still applies. Run
   `python scripts/check_planted_defects.py` to plant each defect and check that its test fails.
 
@@ -82,4 +85,5 @@ change can be named in that, and a body of bullets with one claim each. This rep
 
 ## Licence
 
-By contributing, you agree that your contribution is licensed under the Apache License 2.0, as in [LICENSE](LICENSE).
+By contributing, you agree that your contribution is licensed under the Apache License 2.0, as in [LICENSE](LICENSE);
+a contribution to `src/peddet_orin/postprocess.py` is also BSD-3-Clause, as the README's licence section says.

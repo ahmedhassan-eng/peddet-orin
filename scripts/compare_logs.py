@@ -4,11 +4,11 @@
 Usage: python scripts/compare_logs.py <runs dir>, for example runs after a re-measure
 
 The reference is what the README's results table is built from: with judged runs under ``runs-repeat/``, their median;
-without them, the newest clean logs in ``runs/``. Logs that are committed under ``runs/``, ``runs-repeat/`` or
-``runs-superseded/`` are left out of the new set, so a fresh clone's ``runs/`` can be compared after a re-measure and
-the committed logs never stand in for missing ones. The rest must come from one commit and hold an eval and a benchmark
-log for every precision; for each, the newest is compared, and it must be clean and run with the same runtime and
-iteration counts as the reference. Each metric prints one line:
+without them, the newest clean logs in ``runs/``. Logs that are committed under ``runs/``, ``runs-attempts/``,
+``runs-repeat/``, ``runs-superseded/`` or ``runs-unquieted/`` are left out of the new set, so a fresh clone's
+``runs/`` can be compared after a re-measure and the committed logs never stand in for missing ones. The rest must
+come from one commit and hold an eval and a benchmark log for every precision; for each, the newest is compared, and it
+must be clean and run with the same runtime and iteration counts as the reference. Each metric prints one line:
 
     COMPARE <kind> <precision> <metric> published=.. new=.. delta=.. tol=.. OK|OUT
 
@@ -118,7 +118,7 @@ def _identity(log: dict) -> tuple:
 
 
 # The directories whose committed logs never stand in for a re-measure.
-COMMITTED_DIRS = ("runs", "runs-attempts", "runs-repeat", "runs-superseded")
+COMMITTED_DIRS = ("runs", "runs-attempts", "runs-repeat", "runs-superseded", "runs-unquieted")
 # git with no system or global configuration, no pager and no prompt, so the committed set depends on the checkout only.
 GIT_ENV = {
     "PATH": os.environ.get("PATH", os.defpath),
@@ -132,7 +132,7 @@ NO_GIT = "not a git checkout, so the committed logs cannot be told apart from a 
 
 
 def committed_identities(root: Path | None = None) -> set[tuple]:
-    """The identity of every log committed at HEAD under runs/, runs-repeat/ and runs-superseded/, read from git.
+    """The identity of every log committed at HEAD under the five COMMITTED_DIRS, read from git.
 
     A re-measure writes its logs into runs/, beside the committed ones, so only git can tell which are committed: a
     log that is not in HEAD's tree is new, wherever it lies. Outside a git checkout this stops with ``TableError``."""
@@ -330,7 +330,11 @@ def engine_hash_lines(new_logs: list[dict]) -> list[str]:
 
 def environment_lines(new_logs: list[dict], published_logs: dict) -> list[str]:
     """One OUT line per environment fact in ENVIRONMENT_FIELDS whose value in the newest new benchmark log differs
-    from the reference benchmark log's: a re-measure on another torch, TensorRT or CUDA is not comparable."""
+    from the reference benchmark log's: a re-measure on another torch, TensorRT or CUDA is not comparable.
+
+    Then the newest new eval and benchmark log of each precision is checked against the published log of its kind and
+    precision, so one precision measured on another torch, TensorRT or CUDA fails even when the newest benchmark
+    matches; each difference gives one OUT line naming the kind and precision."""
     new = max((log for log in new_logs if log["kind"] == "benchmark"), key=lambda log: log["end_utc"], default=None)
     reference = next((published_logs[key] for key in sorted(published_logs) if key[0] == "benchmark"), None)
     if new is None or reference is None:
@@ -341,6 +345,18 @@ def environment_lines(new_logs: list[dict], published_logs: dict) -> list[str]:
         got = new.get("environment", {}).get(field)
         if want != got:
             lines.append(f"COMPARE environment - {field} published={want} new={got} delta=n/a tol=- OUT")
+    for precision in generate_table.TABLE_PRECISIONS:
+        for kind in KINDS:
+            log, published = _newest(new_logs, kind, precision), published_logs.get((kind, precision))
+            if log is None or published is None:
+                continue
+            for field in ENVIRONMENT_FIELDS:
+                want = published.get("environment", {}).get(field)
+                got = log.get("environment", {}).get(field)
+                if want != got:
+                    lines.append(
+                        f"COMPARE environment {kind} {precision} {field} published={want} new={got} delta=n/a tol=- OUT"
+                    )
     return lines
 
 

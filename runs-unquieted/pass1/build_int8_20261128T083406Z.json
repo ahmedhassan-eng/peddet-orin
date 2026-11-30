@@ -1,0 +1,49 @@
+{
+  "command": "python -m peddet_orin.engine_build --precision int8",
+  "commit": "8261c6f294a3c7074b2ff1f4a5454d528ac8650d",
+  "dirty": false,
+  "end_utc": "2026-11-28T08:34:06Z",
+  "environment": {
+    "board_model": "NVIDIA Jetson Orin Nano Engineering Reference Developer Kit Super",
+    "cuda": "13.0",
+    "cuda_driver": "13.2",
+    "cuda_runtime": "13.0",
+    "libjpeg": "libjpeg-turbo 3.2.0",
+    "numpy": "1.26.4",
+    "nv_tegra_release": "# R39 (release), REVISION: 2.1, GCID: 46758480, BOARD: generic, EABI: aarch64, DATE: Fri Aug  7 05:54:22 AM UTC 2026\n# KERNEL_VARIANT: oot\nTARGET_USERSPACE_LIB_DIR=nvidia\nTARGET_USERSPACE_LIB_DIR_PATH=usr/lib/aarch64-linux-gnu/nvidia",
+    "nvpmodel": "NV Power Mode: MAXN_SUPER\n2",
+    "onnx": "1.23.2",
+    "onnxruntime": "1.31.1",
+    "peddet_orin": "0.1.2",
+    "pillow": "13.0.0",
+    "pycocotools": "2.0.11",
+    "python": "3.12.3",
+    "tensorrt": "10.16.2.10",
+    "torch": "2.14.1+cu130",
+    "torchvision": "0.29.1+cu130"
+  },
+  "iterations": {
+    "calibration_images": 500
+  },
+  "kind": "build",
+  "other_gpu_processes": "UNREADABLE:NVMLError_NotSupported",
+  "precision": "int8",
+  "results": {
+    "build_seconds": 567.2,
+    "builder_flags": [
+      "FP16",
+      "INT8",
+      "TF32"
+    ],
+    "calibration_cache_sha256": "d440b41a8bf6aeb421e15c84fee80fb6623bda9dca92a180ef5b246d9eec6814",
+    "calibration_manifest_sha256": "53a24a07ac13b57b089f1b6230cbb1ed4ef717311a4ceed40bf1eed20a8a8032",
+    "engine_bytes": 6155948,
+    "engine_sha256": "789dfd2b57c9954ddc3211782be08af93fe2320f5e4c888b3b3159dd48c6a7e7",
+    "entropy_failure": "",
+    "int8_path": "IInt8EntropyCalibrator2",
+    "onnx_sha256": "cdec5524b5a5a2140f7eca931259ce11a6a5e8bb911f7d41c8f13eea999f26b4"
+  },
+  "schema_version": 2,
+  "seed": 2017,
+  "start_utc": "2026-11-28T08:24:39Z"
+}

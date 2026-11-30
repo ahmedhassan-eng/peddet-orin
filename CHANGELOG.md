@@ -1,8 +1,79 @@
 # Changelog
 
-All notable changes to this project are recorded here. The format follows
-[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
+All notable changes to this project are recorded here. The format loosely
+follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.1.2] - 2026-12-01
+
+The changes below were made in commits of the release branch, which is not published, so they are not cited by id.
+
+- The published numbers are 0.1.1's. No measurement window completed a run for this release. Of the measured code,
+  only `src/peddet_orin/benchmark.py` changed since 0.1.1, outside the timed loop: a new `end_sampler` bounds the
+  samplers' stop, the two samplers' stop and `__init__` use it, and `main` writes no log when a sampler did not stop.
+  A test pins the timed loop, `_iteration` and the evaluation's scoring to the judged runs' code, and another
+  compares the code they call (preprocessing, postprocessing, the backends, the CUDA calls, the model, the debug
+  log and the command-line paths) with the same files at `8427133`: none of it differs apart from docstrings.
+- `runs-unquieted/pass1/` holds one unquieted pass of this release's code on the board, the 17 jobs of
+  `docs/reproduce.md` run on 2026-11-28 with no QUIET gate: its run logs, raw side files, sampler files and a
+  `RECORD.txt` with the recompute verdicts. It is not judged and no figure from it is in a table; the README tree,
+  `scripts/compare_logs.py`, the run-log tests and the commit-id test cover the directory.
+- 0.1.1 was tagged v0.1.1 at `5a7847f` and published on 2026-11-20.
+- The judged window's rule is in `docs/judged-window-rule.md`. The first window under it ran on 2026-11-22 and gave
+  no complete run; its record is in `runs-attempts/window2/`. A second window was planned for 2026-11-25 and did not
+  run; the trial of its start sequence is in `runs-attempts/trial-20261125/`.
+- Runs 1 and 2's logs of 2026-11-14 are committed under `runs-attempts/`.
+- The README's long hand-written sections moved to `docs/`, and the README keeps a short first screen.
+- The README keeps its board test command, `PDORIN_REQUIRE_GPU=1 python -m pytest -rs`, in the Quickstart after
+  the install and before the first command that writes a log, as in 0.1.1; `docs/quickstart.md` gives the same
+  command.
+- The window rule is split into the Rule as fixed before its first window, with one line reworded, and a dated
+  Outcome that states where the rule was not followed: the second window was outside it, and the trial went past the
+  check it was to stop at.
+- The README says what the GPU suite's 14 tests count and what the INT8 cosine is the cosine of, and
+  `docs/hardware-and-software.md` links to the README's continuous-integration section.
+- `docs/limitations.md` adds run6's FP16 end-to-end p50 and the INT8 AP of the builds at `025171d`.
+- `docs/reproduce.md` says what the root setup block did, by the author's record: it turned swap off and stopped the
+  host services and scheduled units.
+- Under the README's summary, two generated tables give each stage's p50 (decode, preprocess, engine and postprocess)
+  per precision, one for the `benchmark` logs and one for the `benchmark_deploy` logs. `scripts/generate_table.py`
+  makes them; `tests/test_readme_table.py` adds 3 tests for them, with `tests/judged_logs.py` as their helper.
+- `QUEUE.md` gains 13 rows, one for each item the README lists as not measured, each saying what it needs. Precision,
+  recall, F1 and AP by object size, for the person class at score threshold 0.5, are planned first in 0.1.3, as a GPU
+  evaluation run.
+- The README now opens with three lines on what the repository is, who it is for and what runs today, a table of what
+  to use it for and what not, and the meaning of "judged run", "QUIET gate" and "R-11".
+- The README gains a section on the measured conditions against a robot's, with the list of what is not measured, a
+  short Quickstart with the judged runs' engine build times, and a line on this version.
+- The README's hand-written Provenance section moves whole to `docs/provenance.md`, and the README keeps a pointer.
+- The README and `docs/hardware-and-software.md` give the author's record of the board, its case, its cooling and the
+  room temperature.
+- `docs/reproduce.md` says, by the author's record, that the power mode and the GPU governor were not changed before
+  or after the runs.
+- `tests/test_internal_ids.py` adds a test that fails on a merge-conflict marker line in any tracked text file.
+- `scripts/host/host_setup.py`, a host script outside the measured code, refuses to turn swap off without a memory
+  margin, bounds the swap-off and reads back that no swap is left.
+- `scripts/generate_table.py`, which generates the README's tables and is outside the measured code, also accepts the
+  records of a second sampler, the shipped `scripts/host/quiet.py`, pinned by its sha256 in `SHIPPED_SAMPLER_SHA256`;
+  `tests/test_readme_table.py` adds 2 tests for it.
+- Of 54 items once planned for 0.1.2, 53 queue rows and one docstring, 3 had been done in 0.1.1. `QUEUE.md` now marks
+  those 3 done in 0.1.1 and each of the rest with what it needs: a measurement window, a GPU evaluation run, or
+  only a release after 0.1.2.
+- `QUEUE.md` gains 5 rows for fixes found in a second pre-release review, 4 planned for 0.2.0 and 1 needing a
+  measurement window, and its all-class mAP row is to run in the same evaluation job as the precision and recall row.
+- The README states the licence, `Apache-2.0 AND BSD-3-Clause`; the `test` extra declares `packaging`, which the
+  tests import; the R-4 test checks the TensorRT FP32 build log as well; `scripts/compare_logs.py`'s docstrings name
+  all five committed log directories.
+- Fixes from an automated review of this release: `scripts/compare_logs.py` also checks the newest benchmark log
+  against the published log of its own precision; `scripts/generate_table.py` gives the missing postprocess cell for
+  a deploy-style log without stage times instead of stopping on it; and `docs/limitations.md` says energy per frame
+  divides the module input power, as the line above it says, not whole-board power. `tests/test_compare_logs.py` and
+  `tests/test_readme_table.py` add 1 test each, and `tests/test_host_scripts.py` gives its units file back to root
+  before the mode checks. `QUEUE.md` gains 4 rows for the review's other findings and extends the
+  `scripts/host/host_setup.py` row.
+- The docstring of `_decode` in `src/peddet_orin/benchmark.py` still says that one shared decode is
+  planned for 0.1.2. The shared decode is not in 0.1.2; the docstring is left as it is, and the shared decode is
+  planned after 0.1.2 (QUEUE.md:16).
 
 ## [0.1.1] - 2026-11-20
 
@@ -438,5 +509,6 @@ they were replaced by run6, run7 and run8 at `8427133` before publication.
   unsupported; the warning is recorded and shown, not filtered.
 - The package runs from a source checkout, or the one `PDORIN_ROOT` names, on Python 3.10 to 3.12.
 
+[0.1.2]: https://github.com/ahmedhassan-eng/peddet-orin/releases/tag/v0.1.2
 [0.1.1]: https://github.com/ahmedhassan-eng/peddet-orin/releases/tag/v0.1.1
 [0.1.0]: https://github.com/ahmedhassan-eng/peddet-orin/releases/tag/v0.1.0

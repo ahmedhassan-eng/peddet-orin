@@ -1,0 +1,20 @@
+WINDOW start=2026-11-22T00:07:31Z pin=63f1d93d82ce53311d5e87db4813e7f4dfac565c max_attempts=6
+ATTEMPT 1 start=2026-11-22T00:07:31Z would-be=run9
+GPU-GATE REFUSED reservation-not-held
+ATTEMPT 1 end=2026-11-22T00:09:32Z result=fail job-gpu_check rc=75
+ATTEMPT 2 start=2026-11-22T00:09:32Z would-be=run9
+GPU-GATE REFUSED reservation-not-held
+ATTEMPT 2 end=2026-11-22T00:11:32Z result=fail job-gpu_check rc=75
+ATTEMPT 3 start=2026-11-22T00:11:32Z would-be=run9
+GPU-GATE REFUSED reservation-not-held
+ATTEMPT 3 end=2026-11-22T00:13:32Z result=fail job-gpu_check rc=75
+ATTEMPT 4 start=2026-11-22T00:13:32Z would-be=run9
+GPU-GATE REFUSED reservation-not-held
+ATTEMPT 4 end=2026-11-22T00:15:32Z result=fail job-gpu_check rc=75
+ATTEMPT 5 start=2026-11-22T00:15:32Z would-be=run9
+GPU-GATE REFUSED reservation-not-held
+ATTEMPT 5 end=2026-11-22T00:17:33Z result=fail job-gpu_check rc=75
+ATTEMPT 6 start=2026-11-22T00:17:33Z would-be=run9
+GPU-GATE REFUSED reservation-not-held
+ATTEMPT 6 end=2026-11-22T00:19:33Z result=fail job-gpu_check rc=75
+WINDOW NO-SET attempts=6

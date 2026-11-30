@@ -1,5 +1,5 @@
 # Recorded lines of python scripts/check_planted_defects.py, assembled by the release helper, on the files of the commit that last changed this file (git log -1 -- tests/planted_results.txt), as they were before this file was written: the CPU run's PLANT lines, then the 4 GPU entries' lines, which ran before it, one at a time, on the board, through a helper outside this repository that calls this script's own functions; the script's PLANTED DONE line is not kept.
-# CPU run 2026-11-20T02:08:47Z to 2026-11-20T02:14:31Z; GPU entry 2026-11-20T01:24:05Z to 2026-11-20T02:08:13Z.
+# CPU run 2026-11-30T18:16:31Z to 2026-11-30T18:22:07Z; GPU entry 2026-11-30T17:32:52Z to 2026-11-30T18:16:31Z.
 PLANT readme-tree-stale clean-rc=0 planted-rc=1 caught
 PLANT agents-rule-edited clean-rc=0 planted-rc=1 caught
 PLANT test-name-shared clean-rc=0 planted-rc=1 caught

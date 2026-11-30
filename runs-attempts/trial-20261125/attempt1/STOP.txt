@@ -1,0 +1,3 @@
+WINDOW start=2026-11-25T10:54:47Z pin=c4288494f5b7ba157c5f07307ef122fc9600ab62 max_attempts=6
+ATTEMPT 1 start=2026-11-25T10:54:47Z would-be=run9
+ATTEMPT 1 end=2026-11-25T10:57:00Z result=fail job-export new-logs=0

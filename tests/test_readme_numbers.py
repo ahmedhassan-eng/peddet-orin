@@ -14,6 +14,14 @@ import generate_table
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 README = REPO_ROOT / "README.md"
+# The hand-written sections moved out of the README; the numbers they state are checked where they now are.
+DOCS = sorted((REPO_ROOT / "docs").glob("*.md"))
+
+
+def readme_and_docs() -> str:
+    return "\n".join(path.read_text() for path in (README, *DOCS))
+
+
 CHANGELOG = REPO_ROOT / "CHANGELOG.md"
 WORDS = {2: "two", 3: "three", 4: "four", 5: "five"}
 # How the README names the judged metric that deviates most from the median.
@@ -42,7 +50,7 @@ def test_the_repeat_count_and_the_baseline_window_match_the_benchmark():
 
 
 def test_the_torch_wheel_and_the_compute_capability_match_the_pin_and_the_logs():
-    text = flat(README.read_text())
+    text = flat(readme_and_docs())
     pin = re.search(r"^torch==(\S+)", (REPO_ROOT / "constraints" / "jetson-orin.txt").read_text(), re.M).group(1)
     assert f"its published {pin} wheels do not support" in text
     logs = [
@@ -65,7 +73,7 @@ def test_the_quieting_figure_is_the_largest_deviation_in_the_repeat_block():
     ]
     largest, line = max(deviations)
     metric, precision = (cell.strip() for cell in line.strip("|").split("|")[:2])
-    assert f"up to {largest:.0f}% on the {precision} {LARGEST_LABELS[metric]}" in flat(readme)
+    assert f"up to {largest:.0f}% on the {precision} {LARGEST_LABELS[metric]}" in flat(readme_and_docs())
 
 
 def test_the_postprocess_settings_sentence_matches_the_model():

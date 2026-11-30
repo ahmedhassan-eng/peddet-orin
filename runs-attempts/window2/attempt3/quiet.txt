@@ -1,0 +1,2 @@
+QUIET attempt3-start try=1 held_active=0 allowed_timers=3 scopes_over=0 busy_services=0 load1=0.00 bound=1.0 swap_used_kb=0 pswpout_delta=0 mem_available_kb=6527164 mem_min_kb=5859375 cpu-thermal_mc=49843 gpu-thermal_mc=50625 soc0-thermal_mc=50000 soc1-thermal_mc=50843 soc2-thermal_mc=49062 tj-thermal_mc=50875 fail=none 2026-11-22T00:13:32Z
+QUIET attempt3-start PASS

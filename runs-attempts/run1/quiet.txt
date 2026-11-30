@@ -1,0 +1,9 @@
+QUIET start try=1 held_active=0 scopes_over=0 busy_services=0 load1=1.74 bound=1.0 2026-11-14T17:21:12Z
+QUIET start try=2 held_active=0 scopes_over=0 busy_services=0 load1=0.92 bound=1.0 2026-11-14T17:23:12Z
+QUIET start PASS
+QUIET bench_fp32 try=1 held_active=0 scopes_over=0 busy_services=0 load1=0.25 bound=1.0 2026-11-14T17:57:24Z
+QUIET bench_fp32 PASS
+QUIET bench_fp16 try=1 held_active=0 scopes_over=0 busy_services=0 load1=0.77 bound=1.0 2026-11-14T18:04:04Z
+QUIET bench_fp16 PASS
+QUIET bench_int8 try=1 held_active=0 scopes_over=0 busy_services=0 load1=0.58 bound=1.0 2026-11-14T18:09:30Z
+QUIET bench_int8 PASS

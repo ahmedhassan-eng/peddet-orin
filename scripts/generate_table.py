@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Generate the README's summary, results, deployment-style, INT8 and repeat-run blocks from the committed JSON logs.
+"""Generate the README's summary, stages, results, deployment-style, INT8 and repeat-run blocks from the committed logs.
 
 Each block sits between two HTML comment markers in the README, and ``--write`` replaces them; without it every
 block is printed between its markers. A test calls ``readme_matches`` so that the README cannot drift from the logs.
@@ -9,7 +9,8 @@ cells. A log made from a dirty tree is skipped, with a line on stderr. The logs 
 one commit, and each row's evaluation and benchmark must name the same runtime; otherwise the script exits non-zero.
 TensorRT FP32 has a row only where its logs are present: the committed judged runs carry it, and a judged set
 that carries it in some runs and not others stops the script. The deployment-style benchmark's logs feed only
-their own block, under the same all-or-none rule, and never the results table or R-11.
+their own block, under the same all-or-none rule, and never the results table or R-11. The results block's INT8
+note also reads the INT8 eval logs under ``runs-superseded/`` and ``runs-attempts/``.
 """
 
 from __future__ import annotations
@@ -31,6 +32,11 @@ SUPERSEDED_DIR = REPO_ROOT / "runs-superseded"
 ATTEMPTS_DIR = REPO_ROOT / "runs-attempts"
 # The sha256 of the host's sampler script, as every judged sampler file records it in its first line.
 SYSMON_SHA256 = "aa30652bf11859de67420a4e6b64f53cc9348254f03b8a5dea424b94ed2a93ce"
+# The shipped sampler, scripts/host/quiet.py, pinned by its sha256 at this commit; a test ties the pin to the file, so
+# a change to quiet.py fails the suite until the pin is set again.
+SHIPPED_SAMPLER_SHA256 = "08fbf8865cb90ced08c68657e228eb1eec67dd7da1baafe00b5ec626a5965782"
+# The samplers whose records the generator reads: the one the 0.1.1 judged runs used, and the shipped one.
+SAMPLER_SHA256S = frozenset({SYSMON_SHA256, SHIPPED_SAMPLER_SHA256})
 README = REPO_ROOT / "README.md"
 BEGIN_MARKER = "<!-- results:begin -->"
 END_MARKER = "<!-- results:end -->"
@@ -38,6 +44,14 @@ INT8_MARKERS = ("<!-- int8:begin -->", "<!-- int8:end -->")
 REPEAT_MARKERS = ("<!-- repeats:begin -->", "<!-- repeats:end -->")
 DEPLOY_MARKERS = ("<!-- deploy:begin -->", "<!-- deploy:end -->")
 SUMMARY_MARKERS = ("<!-- summary:begin -->", "<!-- summary:end -->")
+STAGES_MARKERS = ("<!-- stages:begin -->", "<!-- stages:end -->")
+# The timed iteration's stages in the order they run, as each benchmark log records them under ``results.stages``.
+STAGES = ("decode", "preprocess", "engine", "postprocess")
+STAGES_HEADER = (
+    "| Device and precision | Decode p50 (ms) | Preprocess p50 (ms) | Engine p50 (ms) | Postprocess p50 (ms) | "
+    "End-to-end p50 (ms) |"
+)
+STAGES_PENDING = "The per-stage times are not shown: these logs do not record the stages of both benchmark kinds."
 # The deployment-style benchmark's log kind, which never feeds the results table or R-11.
 DEPLOY = "benchmark_deploy"
 DEPLOY_PENDING = (
@@ -425,8 +439,16 @@ def _is_plain_number(value) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
+# Result fields a judged run may record or not: the table reads them only when every run has them.
+OPTIONAL_RESULT_FIELDS = ("stages",)
+
+
 def _median(values: list, name: str = "results"):
-    """The median of numbers (an int when every value is an int), field by field for dicts with equal keys.
+    """The median of numbers (an int when every value is an int), field by field for dicts.
+
+    Dicts are taken key by key, in the first one's order. In a log's ``results``, a field in ``OPTIONAL_RESULT_FIELDS``
+    that only some runs record is left out, and any other field missing from a run stops with ``TableError`` naming
+    it; a nested dict whose keys differ between runs, such as a clock histogram, is "varies".
 
     A list named ``*_per_repeat`` holds samples and is pooled in run order. Any other list is a setting, such as
     ``builder_flags``, that a re-measure compares by equality: it is kept once when every run agrees, and runs that
@@ -435,8 +457,15 @@ def _median(values: list, name: str = "results"):
     if all(_is_plain_number(value) for value in values):
         middle = statistics.median(values)
         return int(middle) if all(isinstance(value, int) for value in values) and middle == int(middle) else middle
-    if all(isinstance(value, dict) for value in values) and all(set(value) == set(values[0]) for value in values):
-        return {key: _median([value[key] for value in values], key) for key in values[0]}
+    if all(isinstance(value, dict) for value in values):
+        partial = sorted({key for value in values for key in value if not all(key in other for other in values)})
+        if partial and name != "results":
+            # A nested dict whose keys differ, such as a clock histogram, is a value the runs do not share.
+            return "varies"
+        required = [key for key in partial if key not in OPTIONAL_RESULT_FIELDS]
+        if required:
+            raise TableError(f"the judged runs disagree on which results fields they record: {', '.join(required)}")
+        return {key: _median([value[key] for value in values], key) for key in values[0] if key not in partial}
     if all(isinstance(value, list) for value in values):
         if name.endswith("_per_repeat"):
             return [item for value in values for item in value]
@@ -551,6 +580,16 @@ def power_mode_sentence(runs: list[tuple[str, dict]], earlier: dict) -> str:
     )
 
 
+def _other_runs_note(runs: list[tuple[str, dict]], repeats_dir: Path | None) -> list[str]:
+    """For the repo's own runs-repeat/ only: the min-max notes cover the judged runs, not the other complete runs."""
+    if not runs or repeats_dir is None or Path(repeats_dir).resolve() != REPEATS_DIR.resolve():
+        return []
+    return [
+        f"These are the {len(runs)} judged runs only; other complete runs fall outside some of these ranges "
+        "(Provenance)."
+    ]
+
+
 def superseded_int8(repeats_dir: Path | None) -> list[dict]:
     """The newest clean INT8 eval log of each superseded run, for the repo's own runs-repeat/ only."""
     if repeats_dir is None or Path(repeats_dir).resolve() != REPEATS_DIR.resolve() or not SUPERSEDED_DIR.is_dir():
@@ -657,7 +696,9 @@ def build_block(runs_dir: Path = RUNS_DIR, repeats_dir: Path | None = None) -> s
         f" this release's count; 0.2.0 plans 5 or more runs.",
         f"The judged runs were made at commit `{commit[:7]}` with package version {version}, as their logs record.",
         "Memory, swap and temperature are recorded for the judged runs and the superseded runs 3-5, over each whole "
-        "benchmark job, warm-up included; the earlier run in `runs/` has no such record.",
+        "benchmark job, warm-up included; sampler files are also kept, not tabulated, for run3-attempt2, "
+        "run6-window1, the trial's first attempt and the unquieted pass (`runs-unquieted/pass1/sysmon/`); the "
+        "earlier run in `runs/` has no such record.",
         *pending,
         *[note for note in _notes(chosen) if note.startswith("INT8 person AP")],
         int8_ap_sentence(
@@ -668,6 +709,7 @@ def build_block(runs_dir: Path = RUNS_DIR, repeats_dir: Path | None = None) -> s
         ),
         power_mode_sentence(runs, select_dir(runs_dir)),
         *[line for precision in measured(chosen) if (line := _ranges(runs, precision))],
+        *_other_runs_note(runs, _resolve_repeats(runs_dir, repeats_dir)),
     ]
     for name, run in runs:
         notes += [f"{name}: {note}" for note in _notes(run) if not note.startswith("INT8 person AP")]
@@ -704,7 +746,7 @@ def tolerance_sentence(chosen: dict) -> str:
         if gap < tolerance - compare_logs.EPSILON:
             unordered.append(
                 f"the {name} p50 tolerance, {tolerance:.0%}, is wider than their {printed:.1%} difference, "
-                "computed from the rounded figures shown"
+                "computed from the rounded figures shown as the slower over the faster"
             )
         elif gap <= bound + compare_logs.EPSILON:
             unordered.append(f"the {name} p50 differs by {printed:.1%}, but R-11 lets each move {tolerance:.0%}")
@@ -864,23 +906,13 @@ def build_int8_block(runs_dir: Path = RUNS_DIR, repeats_dir: Path | None = None)
     e16, e8 = fp16["engine"]["p50_ms"], int8["engine"]["p50_ms"]
     t16, t8 = fp16["end_to_end"]["p50_ms"], int8["end_to_end"]["p50_ms"]
     opening = f"Over the median of the {len(runs)} quieted runs" if runs else "In this run"
-    per_run = [chosen for _, chosen in runs] or [chosen]
-    overlaps = sum(_repeats_overlap(run) for run in per_run)
-    if not runs:
-        ranges = "overlap" if overlaps else "do not overlap"
-    elif overlaps == len(per_run):
-        ranges = f"overlap in each of the {len(per_run)} runs"
-    elif overlaps == 0:
-        ranges = f"do not overlap in any of the {len(per_run)} runs"
-    else:
-        ranges = f"overlap in {overlaps} of the {len(per_run)} runs"
     d16 = chosen[("eval", "fp16")]["results"]["detections"]
     d8 = chosen[("eval", "int8")]["results"]["detections"]
     return (
         f"{opening}, the INT8 engine p50 is {_than(e8, e16, 'higher than', 'lower than')} FP16's, "
         f"{e8:.2f} against {e16:.2f} ms, and its end-to-end p50 is {_than(t8, t16, 'higher than', 'lower than')} "
-        f"FP16's, {t8:.2f} against {t16:.2f} ms; FP16's and INT8's per-repeat end-to-end ranges in the notes "
-        f"{ranges}. The FP16 engine p50 is {_printed_share(e16, t16)}% of its "
+        f"FP16's, {t8:.2f} against {t16:.2f} ms; the notes give each run's own figures. "
+        f"The FP16 engine p50 is {_printed_share(e16, t16)}% of its "
         f"end-to-end p50; the rest is image decoding, preprocessing and postprocessing on the CPU. INT8 yields "
         f"{_than(d8, d16, 'more', 'fewer', 'as many')} person detections after NMS on val2017 "
         f"{'as' if d8 == d16 else 'than'} FP16, {d8} against {d16}, "
@@ -888,7 +920,9 @@ def build_int8_block(runs_dir: Path = RUNS_DIR, repeats_dir: Path | None = None)
         + (
             f" Whether {_than(d8, d16, 'more', 'fewer')} detections give the postprocess "
             f"{_than(d8, d16, 'more', 'less')} work during the benchmark is a hypothesis: no profile here separates "
-            f"it from run-to-run variation."
+            f"it from run-to-run variation, and those counts are from the eval over all of val2017, while the "
+            f"benchmark times the first 200 of its images by name (`IMAGE_POOL_SIZE` in `benchmark.py`), whose "
+            f"detection counts no log records."
             if d8 != d16
             else ""
         )
@@ -948,7 +982,7 @@ def build_deploy_block(runs_dir: Path = RUNS_DIR, repeats_dir: Path | None = Non
             _number(results["end_to_end"]["fps"], 1),
             _number(results["avg_power_w"], 1),
             _number(results[ENERGY], 3),
-            _number(results["stages"]["postprocess"]["p50_ms"], 2),
+            _number(results["stages"]["postprocess"]["p50_ms"], 2) if "stages" in results else MISSING,
             _number(main["stages"]["postprocess"]["p50_ms"], 2) if "stages" in main else MISSING,
         ]
         rows.append("| " + " | ".join(cells) + " |")
@@ -980,11 +1014,55 @@ def build_deploy_block(runs_dir: Path = RUNS_DIR, repeats_dir: Path | None = Non
     )
 
 
-def _repeats_overlap(chosen: dict) -> bool:
-    """Whether one run's FP16 and INT8 per-repeat end-to-end p50 ranges overlap."""
-    r16 = chosen[("benchmark", "fp16")]["results"]["end_to_end_p50_ms_per_repeat"]
-    r8 = chosen[("benchmark", "int8")]["results"]["end_to_end_p50_ms_per_repeat"]
-    return max(min(r16), min(r8)) <= min(max(r16), max(r8))
+def _stage_kinds_carry_stages(chosen: dict, precision: str) -> bool:
+    return all("stages" in chosen.get((kind, precision), {}).get("results", {}) for kind in ("benchmark", DEPLOY))
+
+
+def _stage_p50s(runs: list[dict], kind: str, stage: str, precisions: list[str]) -> list[float]:
+    return [run[(kind, precision)]["results"]["stages"][stage]["p50_ms"] for run in runs for precision in precisions]
+
+
+def build_stage_block(runs_dir: Path = RUNS_DIR, repeats_dir: Path | None = None) -> str:
+    """Each stage's p50 per precision, one table per benchmark kind, and how the stages both kinds share differ
+    between them. It is shown, not judged by R-11."""
+    chosen, runs = headline(runs_dir, repeats_dir)
+    precisions = [precision for precision in TABLE_PRECISIONS if _stage_kinds_carry_stages(chosen, precision)]
+    if not precisions:
+        return STAGES_PENDING
+    opening = f"Each cell is the median over the {len(runs)} judged runs" if runs else "Each cell is from one run"
+    lines = [
+        f"{opening} of one stage's p50, from the `stages` each benchmark log records, in the order a frame runs them."
+    ]
+    for kind in ("benchmark", DEPLOY):
+        threshold = chosen[(kind, precisions[0])]["results"]["postprocess_settings"]["score_threshold"]
+        lines += ["", f"The `{kind}` logs, score threshold {threshold:g}:", "", STAGES_HEADER]
+        lines.append("|" + "---|" * (STAGES_HEADER.count(" | ") + 1))
+        for precision in precisions:
+            results = chosen[(kind, precision)]["results"]
+            cells = [_device(results["runtime"], precision)]
+            cells += [_number(results["stages"][stage]["p50_ms"], 2) for stage in STAGES]
+            cells.append(_number(results["end_to_end"]["p50_ms"], 2))
+            lines.append("| " + " | ".join(cells) + " |")
+    each_run = [run for _, run in runs] or [chosen]
+    shared = []
+    for stage in ("decode", "preprocess"):
+        main, deploy = (_stage_p50s(each_run, kind, stage, precisions) for kind in ("benchmark", DEPLOY))
+        above = ", each `benchmark` value above every deploy one" if min(main) > max(deploy) else ""
+        shared.append(f"{stage} p50 {_range(main, 2)} ms against {_range(deploy, 2)} ms{above}")
+    first_name, first = runs[0] if runs else ("the run", chosen)
+    example = "fp16" if "fp16" in precisions else precisions[0]
+    decode = [first[(kind, example)]["results"]["stages"]["decode"]["p50_ms"] for kind in ("benchmark", DEPLOY)]
+    lines += [
+        "",
+        "- A stage's p50 is the median of that stage's own times, so a row's stage p50s need not add up to its "
+        "end-to-end p50; the stage means in each log do add up to its end-to-end mean, which the log check requires.",
+        f"- Decode and preprocess run the same steps in both kinds, yet their times differ between them: in the "
+        f"`benchmark` logs against the `{DEPLOY}` logs, over the {len(each_run)} runs and {len(precisions)} "
+        f"precisions, {'; '.join(shared)}. In {first_name}, {PRECISION_NAMES[example]}'s decode p50 is "
+        f"{decode[0]:.2f} ms in its `benchmark` log and {decode[1]:.2f} ms in its `{DEPLOY}` log. The logs do not "
+        "say why, so stage times are not summed across the two kinds.",
+    ]
+    return "\n".join(lines)
 
 
 def repeat_dirs(repeats_dir: Path = REPEATS_DIR) -> list[Path]:
@@ -1011,12 +1089,12 @@ def judged_and_apart(repeats_dir: Path) -> tuple[list[Path], list[Path]]:
 def _samples(path: Path) -> list[dict[str, str]]:
     """The ``SYS`` lines of one sysmon file, each as its key=value fields.
 
-    The file's first line must be ``SYSMON sha256=<hash>`` naming the recorded sampler, ``SYSMON_SHA256``.
+    The file's first line must be ``SYSMON sha256=<hash>`` naming one of ``SAMPLER_SHA256S``.
     """
     lines = path.read_text().splitlines()
-    want = SYSMON_SHA256
     first = lines[0].split() if lines else []
-    if first[:1] != ["SYSMON"] or f"sha256={want}" not in first:
+    named = {field.split("=", 1)[1] for field in first if field.startswith("sha256=")}
+    if first[:1] != ["SYSMON"] or len(named) != 1 or not named <= SAMPLER_SHA256S:
         raise TableError(f"sampler file {path.name} of {path.parent.parent.name} does not name the recorded sampler")
     rows = []
     for line in lines[1:]:
@@ -1049,7 +1127,8 @@ def system_record(run_dir: Path, precisions: tuple[str, ...] | list[str] = PRECI
         record[precision] = {
             "samples": len(rows),
             "swap_used_kb_at_start": number(first, "swap_used_kb"),
-            "pswpout_delta": end - start if start is not None and end is not None else None,
+            # One row is no interval: with no second reading the delta is unknown, not zero.
+            "pswpout_delta": end - start if len(rows) > 1 and start is not None and end is not None else None,
             "min_mem_available_mib": min(memory) // 1024 if memory else None,
             "max_temp_c": {
                 zone[: -len("_mc")]: max(int(row[zone]) for row in rows if row.get(zone, "").isdigit()) / 1000
@@ -1176,7 +1255,11 @@ def _quiet_gates(path: Path) -> dict[str, list[str]]:
 GATE_ZEROS = (
     ("held_active", "0", "scheduled jobs or path units active other than the ones allowed by name"),
     ("scopes_over", "0", "other processes over their CPU budget or not allowed"),
-    ("busy_services", "0", "other host services active"),
+    (
+        "busy_services",
+        "0",
+        "of the 3 watched host services active (2 of the host's job services and the window's own release)",
+    ),
     ("swap_used_kb", "0", "kB of swap used"),
     ("pswpout_delta", "0", "pages swapped out during the settle"),
 )
@@ -1230,7 +1313,7 @@ def gate_lines(runs: list[Path]) -> list[str]:
         under = f"No judged run had a gate below {earlier}."
     else:
         runs_below = f"Each of the {below}" if below == len(tries) else f"{below} of the {len(tries)}"
-        under = f"{runs_below} judged runs had a gate below {earlier}, and would not have run under it."
+        under = f"{runs_below} judged runs had a gate below {earlier}, and would have failed their first try under it."
     lines.insert(1, under)
     for name, entries in tries.items():
         lines += [
@@ -1291,11 +1374,15 @@ def host_state(run_dir: Path | None, chosen: dict) -> str:
         state = "quieted, every QUIET gate passed" if passed else "not quieted, a QUIET gate did not pass"
         absent = [gate for gate in required_gates(precisions) if gate not in gates]
         breached = _breached_terms(quiet)
+        # A PASS counts only with the try line just before it for the same gate.
+        unpaired = sorted(set(gates) - {entry["gate"] for entry in _passing_tries(quiet)})
         if passed and absent:
             state = f"not quieted, no QUIET gate for {', '.join(absent)}"
+        elif passed and unpaired:
+            state = f"not quieted, a QUIET PASS has no try line for {', '.join(unpaired)}"
         elif passed and breached:
             state = f"not quieted, a passing QUIET line breaks its own {', '.join(breached)} term"
-        passed = passed and not absent and not breached
+        passed = passed and not absent and not unpaired and not breached
         record = system_record(run_dir, precisions) if passed and is_recorded(run_dir) else None
         unsampled = [
             PRECISION_NAMES[precision] for precision in precisions if record is not None and precision not in record
@@ -1385,7 +1472,8 @@ def _system_lines(runs: list[Path], precisions: list[str]) -> list[str]:
         "",
         *starts,
         "",
-        f"Memory, swap and temperature of each judged run's main benchmark jobs, sampled every {interval} s by "
+        f"Memory, swap and temperature of each judged run's main benchmark jobs, sampled about every {interval} s, "
+        f"with one more sample at the job's end, by "
         f"the host's sampler script, a separate process, over the whole job, warm-up included; runs shown apart had "
         f"no sampler. The thermal zones are the ones whose readings the records hold: {', '.join(zones)}.",
         "",
@@ -1426,8 +1514,9 @@ def build_repeat_block(runs_dir: Path = RUNS_DIR, repeats_dir: Path | None = Non
         f"judged against, so this is the judged runs' consistency, not a re-measure from a fresh clone; "
         f"`scripts/compare_logs.py` checks a re-measure against the same median and tolerances. The tolerances are "
         f"the `PRD.md` values in `scripts/compare_logs.py`, unchanged. The spread comes from {len(runs)} runs on one "
-        f"board, which is not a population. avg_power_w is the board's input power, VDD_IN, as its sensor measures "
-        f"it. The earlier run in `runs/`, at {', '.join(f'`{c}`' for c in earlier_commits)}, gave 0.1.0's table "
+        f"board, which is not a population. avg_power_w is the module's input power (tegrastats VDD_IN), which does "
+        f"not include the carrier board's own loads. The earlier run in `runs/`, at "
+        f"{', '.join(f'`{c}`' for c in earlier_commits)}, gave 0.1.0's table "
         f"without the quieting{also}; "
         f"{'they are' if apart_runs else 'it is'} shown apart with the deviation from the median, "
         f"an uncontrolled before-and-after difference that also takes in code and library changes, and not judged.",
@@ -1478,7 +1567,8 @@ def build_repeat_block(runs_dir: Path = RUNS_DIR, repeats_dir: Path | None = Non
                 )
     lines += [
         "",
-        "R-11 is met for every judged metric among the quieted runs."
+        "Every quieted run lies within R-11's tolerance of the median above; the median is one of the three "
+        "runs, so this reports how far they spread, not a pass."
         if not missed
         else "; ".join(f"R-11 not met for {name}" for name in missed) + ".",
     ]
@@ -1492,6 +1582,7 @@ BLOCKS = (
     (REPEAT_MARKERS, lambda runs_dir, repeats_dir: build_repeat_block(runs_dir, repeats_dir)),
     (DEPLOY_MARKERS, lambda runs_dir, repeats_dir: build_deploy_block(runs_dir, repeats_dir)),
     (SUMMARY_MARKERS, lambda runs_dir, repeats_dir: build_summary_block(runs_dir, repeats_dir)),
+    (STAGES_MARKERS, lambda runs_dir, repeats_dir: build_stage_block(runs_dir, repeats_dir)),
 )
 
 

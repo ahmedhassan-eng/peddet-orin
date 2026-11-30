@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Every commit id that a tracked file cites is a commit in this repository's history.
+"""Every commit id the patterns below find in a tracked file is a commit in this repository's history.
 
 A cited id that is not in the history points at work nobody can check out, such as an unpushed or rewritten
 commit. Action SHAs in the workflow name commits of other repositories: test_ci_contract.py checks each is a full
@@ -9,6 +9,7 @@ matched against its tag on GitHub when it was pinned.
 
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -30,6 +31,16 @@ SKIP = {
     "tests/test_commit_ids.py",
     "tests/planted_defects.py",
 }
+# 0.1.2 was published as one commit on 0.1.1, so the commits of its release branch are not in the history. The
+# records under runs-attempts/ name the two the attempts ran at, and the logs under runs-unquieted/ the one the
+# unquieted pass ran at; they are kept as written, and each id below is allowed in those two directories and nowhere
+# else. Prose names such a commit as "a commit of the unpublished release branch".
+UNPUBLISHED = {
+    "63f1d93d82ce53311d5e87db4813e7f4dfac565c": "the first window's pin, in runs-attempts/window2/",
+    "c4288494f5b7ba157c5f07307ef122fc9600ab62": "the trial's pin, in runs-attempts/trial-20261125/",
+    "8261c6f294a3c7074b2ff1f4a5454d528ac8650d": "the unquieted pass's commit, in runs-unquieted/",
+}
+UNPUBLISHED_DIRS = ("runs-attempts/", "runs-unquieted/")
 
 
 def git(*args: str) -> subprocess.CompletedProcess:
@@ -65,9 +76,18 @@ def tracked_texts() -> dict[str, str]:
     return texts
 
 
+def unpublished_in_records(commit_id: str, files: set[str]) -> bool:
+    """True when the id is a named unpublished commit and only the records under runs-attempts/ or runs-unquieted/
+    cite it."""
+    named = any(full.startswith(commit_id) for full in UNPUBLISHED)
+    return named and all(name.startswith(UNPUBLISHED_DIRS) for name in files)
+
+
 def not_in_history(found: dict[str, set[str]]) -> list[str]:
     return sorted(
-        f"{commit_id} in {', '.join(sorted(files))}" for commit_id, files in found.items() if not in_history(commit_id)
+        f"{commit_id} in {', '.join(sorted(files))}"
+        for commit_id, files in found.items()
+        if not in_history(commit_id) and not unpublished_in_records(commit_id, files)
     )
 
 
@@ -84,7 +104,7 @@ def test_every_cited_commit_is_in_the_history():
     assert not_in_history(found) == []
 
 
-def test_a_commit_id_that_is_not_in_the_history_is_detected():
+def test_a_commit_id_that_is_not_in_the_history_is_detected(monkeypatch):
     planted = {
         "runs/planted.json": '{"commit": "0123456789abcdef0123456789abcdef01234567"}',
         "NOTES.md": "Measured at commit 1a2b3c4d.",
@@ -92,4 +112,20 @@ def test_a_commit_id_that_is_not_in_the_history_is_detected():
     assert not_in_history(cited_ids(planted)) == [
         "0123456789abcdef0123456789abcdef01234567 in runs/planted.json",
         "1a2b3c4d in NOTES.md",
+    ]
+    # A named unpublished commit passes only where the records under runs-attempts/ or runs-unquieted/ cite it.
+    unpublished = "abcdef0123456789abcdef0123456789abcdef01"
+    monkeypatch.setattr(sys.modules[__name__], "UNPUBLISHED", {unpublished: "a planted pin"})
+    planted = {
+        "runs-attempts/x/attempt1/a.json": f'{{"commit": "{unpublished}"}}',
+        "runs-attempts/x/RECORD.txt": f"Trial at {unpublished[:8]}: the GPU check ran.",
+        "docs/provenance.md": f"a trial ran at commit `{unpublished[:7]}`.",
+        "runs-attempts/y/RECORD.txt": "Run at commit 1a2b3c4d.",
+        "runs-unquieted/pass1/a.json": f'{{"commit": "{unpublished}"}}',
+        "runs/b.json": f'{{"commit": "{unpublished[:12]}"}}',
+    }
+    assert not_in_history(cited_ids(planted)) == [
+        "1a2b3c4d in runs-attempts/y/RECORD.txt",
+        f"{unpublished[:7]} in docs/provenance.md",
+        f"{unpublished[:12]} in runs/b.json",
     ]

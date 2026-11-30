@@ -67,14 +67,14 @@ DEFECTS = [
     {
         "id": "version-disagrees",
         "file": "CITATION.cff",
-        "old": "version: 0.1.1",
+        "old": "version: 0.1.2",
         "new": "version: 0.2.0",
         "catches": "tests/test_version_agreement.py::test_versions_agree",
     },
     {
         "id": "changelog-entry-missing",
         "file": "CHANGELOG.md",
-        "old": "## [0.1.1] - ",
+        "old": "## [0.1.2] - ",
         "new": "## [0.0.9] - ",
         "catches": "tests/test_changelog.py::test_every_version_has_a_changelog_entry",
     },
@@ -95,8 +95,8 @@ DEFECTS = [
     {
         "id": "commit-id-not-in-history",
         "file": "README.md",
-        "old": "\n## Limitations\n",
-        "new": "\nMeasured at commit 0123abcd.\n\n## Limitations\n",
+        "old": "\n## Results\n",
+        "new": "\nMeasured at commit 0123abcd.\n\n## Results\n",
         "catches": "tests/test_commit_ids.py::test_every_cited_commit_is_in_the_history",
     },
     {

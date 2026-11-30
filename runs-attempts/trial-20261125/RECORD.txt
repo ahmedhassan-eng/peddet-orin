@@ -1,0 +1,9 @@
+Trial of the second window's start sequence, 2026-11-25 at c4288494: the GPU check ran and passed every gate; the export job was deferred by the trial (attempt 1 ends fail job-export); attempt 2 was stopped by TERM 2 s after its start.
+Meanings, from the as-run run script run-repeat.sh (sha256 beginning b0caf8a7) and job wrapper gpu-job.sh (sha256 beginning 7dc4e65b), neither published: an ATTEMPT end line's new-logs= counts the new .json logs under runs/ that the one job it names added, so attempt 1's new-logs=0 is the deferred export job's, and the GPU check's log, added by the job before it, is not in that count (run-repeat.sh lines 154-158); GPU-GATE WINDOW-ABSENT in logs/w2a1-gpu_check.log means the wrapper found no measurement-window marker file, whose presence makes it refuse the job (gpu-job.sh lines 22 and 27).
+EDIT home-path: the home path is written as ~; count 3 (logs/w2a1-gpu_check.log lines 1 and 15, logs/w2a1-export.log line 1)
+EDIT lock-name: the board's reservation lock name is written as the token RESERVATION; count 1 (logs/w2a1-gpu_check.log line 5)
+EDIT unit-names: each of the host's own unit names is written as the token UNIT; count 12 (logs/w2a1-gpu_check.log lines 10, 11, 29 and 30)
+EDIT label-prefix: the private prefix of the host's condition labels is written as the token HOST; count 6 (logs/w2a1-gpu_check.log lines 10, 11, 12, 29, 30 and 31)
+EDIT holder-name: the reservation holder's name is written as the token HOLDER; count 1 (logs/w2a1-gpu_check.log line 5)
+Not copied: the two empty files .check-unreadable and .check-dirty that the run script's last log check wrote (the as-run run-repeat.sh, sha256 beginning b0caf8a7, not published, at its lines 142-143: one lists any new log with an unreadable rule field, the other any dirty log; empty means none was found).
+No other byte differs from the raw files.

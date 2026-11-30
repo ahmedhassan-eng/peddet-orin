@@ -20,7 +20,7 @@ security advisory.
 - Code in this repository: `src/peddet_orin/`, `scripts/` and `tests/`.
 - `scripts/fetch_coco.py`: what it downloads (over HTTPS; the final URL a download reaches after any redirect is checked too, and a non-HTTPS one is refused before anything is written), how it checks the MD5 and sha256 digests, and where it
   extracts archives. Its calibration subcommand refuses to run without the calibration manifest unless `--write-manifest` is given.
-- `src/peddet_orin/model.py`: the pretrained weights load only after their full sha256 matches, and only as tensors.
+- `src/peddet_orin/model.py`: the weights file is hashed in full and must match before it is loaded, and only as tensors; it is then reopened by name (QUEUE.md:71).
 - The run logs' path hygiene: `src/peddet_orin/runlog.py` replaces the absolute paths its pattern matches, outside
   its allowlist, with `<path>` before it writes a log. The pattern misses a path that follows a word character, `.`,
   `-` or `~`.

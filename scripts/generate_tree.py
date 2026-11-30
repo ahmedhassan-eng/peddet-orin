@@ -19,6 +19,7 @@ COLLAPSED = (
     "runs-attempts/",
     "runs-repeat/",
     "runs-superseded/",
+    "runs-unquieted/",
     "src/peddet_orin/",
     "tests/",
     ".github/ISSUE_TEMPLATE/",
@@ -35,33 +36,44 @@ DESCRIPTIONS = {
     "requirements/pip-audit.txt": "the pip-audit release CI audits with",
     "requirements/pip-audit.lock": "pip-audit and its dependencies, with hashes",
     "runs/": "the earlier run's JSON logs, one per measurement, shown apart from the judged runs",
-    "runs-attempts/": "the measurement attempts that are not judged runs, each with where it stopped",
+    "runs-attempts/": "the attempts and complete runs that were not judged, most with where they stopped",
     "runs-repeat/": "the judged runs the results table is built from, with their QUIET lines and samples",
-    "runs-superseded/": "earlier judged runs, replaced by those under runs-repeat/ and kept with their files",
+    "runs-superseded/": "complete runs, not judged, replaced by those under runs-repeat/ and kept with their files",
+    "runs-unquieted/": "one unquieted pass of this release's code on the board; not judged, in no table",
     "scripts/check_planted_defects.py": "plants each registered defect and checks that its test fails",
     "scripts/ci_local.sh": "runs the CI matrix locally, one venv per Python version",
     "scripts/compare_logs.py": "checks a re-measure against the judged median within the PRD tolerances",
     "scripts/host/": (
         "generic QUIET gate, sampler and root setup, written after the judged runs; not the scripts that ran them"
     ),
-    "scripts/host/host_setup.py": "quiets a host for a window as root, and restores it, from a units file",
+    "scripts/host/host_setup.py": "quiets a host for a window as root, and starts its units again, from a units file",
     "scripts/host/quiet.py": "the QUIET gate and the host sampler",
     "scripts/fetch_coco.py": "fetches COCO 2017 over HTTPS from COCO's S3 bucket, path-style, into data/",
-    "scripts/generate_table.py": "writes the README's generated blocks from runs/, runs-repeat/ and runs-superseded/",
+    "scripts/generate_table.py": (
+        "writes the README's generated blocks from runs/, runs-repeat/, runs-superseded/ and runs-attempts/"
+    ),
     "scripts/generate_tree.py": "writes this tree from git ls-files",
     "scripts/gpu_bounds.py": "measures on the board what the GPU tests' bounds are set from",
     "scripts/lock_hashes.py": "writes a hashed .lock beside a pin file",
     "scripts/recompute_ap.py": (
         "recomputes an eval log's AP from its detections file; logs written from the 0.1.1 release commit on, "
-        "the committed ones carry none"
+        "the judged logs and those in runs-unquieted/ carry none"
     ),
     "scripts/recompute_stats.py": (
         "recomputes a benchmark log's figures from its raw side file; logs written from the 0.1.1 release commit on, "
-        "the committed ones carry none"
+        "the judged logs carry none, those in runs-unquieted/ do"
     ),
     "src/peddet_orin/": "export, engine builds, evaluation, benchmarks and run logs",
     "tests/": "CPU tests, GPU and TensorRT tests, and the repository-rule tests",
     "AGENTS.md": "rules for changes, with the commit-message rule",
+    "docs/": "documents beside the README",
+    "docs/data-and-licences.md": "the data, weights and licences the benchmark uses",
+    "docs/hardware-and-software.md": "the board and software stack the results were measured with",
+    "docs/judged-window-rule.md": "the window rule, as amended, and its outcome; it selected no published run",
+    "docs/limitations.md": "what the measurements do not cover",
+    "docs/provenance.md": "what each published cell is a median of and what every log records",
+    "docs/quickstart.md": "installing the package on the board",
+    "docs/reproduce.md": "the conditions and commands to re-measure the results",
     "PRD.md": "requirements, their acceptance checks and the tests that cover them",
     "QUEUE.md": "open and not-shipped work",
 }

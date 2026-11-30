@@ -1,0 +1,4 @@
+Second measurement window: 6 attempts, no complete run. Every attempt stopped at the GPU job's reservation-marker gate (rc 75).
+EDIT home-path: the home path in line 1 of each of the six logs is written as ~/remeasure; count 6
+EDIT lock-name: the board's reservation lock name is written as the token reservation; count 12 (logs/w2a1..6-gpu_check.log line 2, steps.txt lines 3,6,9,12,15,18)
+No other byte differs from the raw files.

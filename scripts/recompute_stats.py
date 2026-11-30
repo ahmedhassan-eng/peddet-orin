@@ -12,7 +12,9 @@ prints one line per figure:
     RECOMPUTE <log> <figure> logged=.. recomputed=.. OK|DIFF
 
 It compares at the precision the README publishes: ms to 2 decimals, FPS to 1, watts to 2, since the raw times
-are rounded to 4 decimals. The last line is ``RECOMPUTE DONE PASS`` (exit 0) or ``RECOMPUTE DONE FAIL <n>`` (exit 1).
+are rounded to 4 decimals. That rounding bounds the error of a recomputed FPS at 1000 x 5e-5 / t^2 for a time of
+t ms: about 0.026 FPS at 1.4 ms, inside the 0.06 tolerance, but over it past about 1100 FPS (QUEUE.md has the row for
+round-trip precision). The last line is ``RECOMPUTE DONE PASS`` (exit 0) or ``RECOMPUTE DONE FAIL <n>`` (exit 1).
 A log that names no raw side file, as every committed log, is refused with one line and exit 2.
 """
 

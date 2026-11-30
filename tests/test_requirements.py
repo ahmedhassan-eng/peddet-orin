@@ -30,7 +30,7 @@ def test_r2_the_export_log_is_within_its_tolerance():
 
 
 def test_r4_build_logs_exist_and_int8_names_its_calibration_path():
-    for precision in ("fp16", "int8"):
+    for precision in ("fp16", "int8", "fp32-trt"):
         log = generate_table.latest(LOGS, "build", precision)
         assert log is not None and log["results"]["engine_bytes"] > 0, precision
     assert generate_table.latest(LOGS, "build", "int8")["results"]["int8_path"]

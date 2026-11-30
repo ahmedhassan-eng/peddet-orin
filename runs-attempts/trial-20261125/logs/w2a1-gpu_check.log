@@ -1,0 +1,34 @@
+GPU-JOB DIR ~/remeasure
+GPU-LOCK ACQUIRED pid=641825 start=2026-11-25T10:56:48Z
+GPU-GATE WINDOW-ABSENT
+GPU-GATE HELPERS-DONE
+GPU-GATE RESERVATION-HELD HOLDER 2026-11-25T10:52:36Z
++ python -m peddet_orin.gpu_check
+GPU-COND NVPMODEL-ON-PATH yes
+GPU-COND LOADAVG-START 0.07 0.33 0.59
+GPU-COND INVARIANT-CPU-START 84126427000
+GPU-COND HOST-ACTIVE-START UNIT UNIT UNIT 
+GPU-COND HOST-TIMERS-START UNIT UNIT UNIT 
+GPU-COND HOST-SCOPES-START none
+GPU-COND SYSMON-START pid=641850
+GPU-COND NICE 0 IONICE none: prio 0
+~/peddet-orin/.venv/lib/python3.12/site-packages/torch/cuda/__init__.py:484: UserWarning: Found GPU0 Orin which is of compute capability (CC) 8.7.
+The following list shows the CCs this version of PyTorch was built for and the hardware CCs it supports:
+- 8.0 which supports hardware CC >=8.0,<9.0 except {8.7}
+- 9.0 which supports hardware CC >=9.0,<10.0
+- 10.0 which supports hardware CC >=10.0,<11.0 except {10.1}
+- 11.0 which supports hardware CC {10.1, 11.0}
+- 12.0 which supports hardware CC >=12.0,<13.0
+No published PyTorch CUDA builds for release 2.14.1+cu130 support this GPU. Visit https://pytorch.org/get-started/locally/ to find a compatible release.
+  _warn_unsupported_code(d, device_cc, code_ccs)
+log written: runs/gpu_check_fp32_20261125T105655Z.json
+gpu torch usable: True
+GPU-COND SYSMON-END lines=12
+GPU-COND LOADAVG-END 0.22 0.35 0.59
+GPU-COND INVARIANT-CPU-END 84126427000
+GPU-COND HOST-ACTIVE-END UNIT UNIT UNIT 
+GPU-COND HOST-TIMERS-END UNIT UNIT UNIT 
+GPU-COND HOST-SCOPES-END none
+GPU-JOB rc=0 end=2026-11-25T10:56:59Z
+GPU-CLEAN perf-maps=6
+GPU-LOCK RELEASED
