@@ -4,6 +4,12 @@ All notable changes to this project are recorded here. The format loosely
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+- filelock is pinned at 4.3.0, up from 4.2.10, in `requirements/ci-cpu.txt`, `constraints/jetson-orin.txt` and the
+  three locks: pip-audit lists 30 advisories against 4.2.10, the lowest CVE-2026-144333 and the highest
+  CVE-2026-144405, fixed in 4.3.0.
+
 ## [0.1.2] - 2026-12-01
 
 The changes below were made in commits of the release branch, which is not published, so they are not cited by id.

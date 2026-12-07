@@ -5,14 +5,15 @@
 # Every package pinned both here and in requirements/ci-cpu.txt carries the same version in both, apart from the
 # local suffix (+cu130 here, +cpu there) of torch and torchvision, and every package
 # pinned there is pinned here too (tests/test_packaging_metadata.py). CI audits both files with pip-audit --strict.
-# The venv's pip freeze, read on 2026-11-18 after the judged runs (a host record), matches every pin below;
+# The venv's pip freeze, read on 2026-11-18 after the judged runs (a host record), matches every pin below but
+# filelock, raised from 4.2.10 to 4.3.0 on 2026-12-07 for advisories published after 0.1.2; the venv has 4.2.10.
 # numpy 1.26.4 comes from the system Python's python3-numpy. Every judged run log records the versions of torch,
 # torchvision, onnx, onnxruntime, pycocotools, pillow and numpy; the logs do not record the other pins' versions.
 # ruff is pinned at the version CI lints with.
 cuda-bindings==13.3.1
 cuda-pathfinder==1.6.0
 cuda-toolkit==13.0.3.0
-filelock==4.2.10
+filelock==4.3.0
 flatbuffers==25.12.19
 fsspec==2026.9.0
 iniconfig==2.3.1

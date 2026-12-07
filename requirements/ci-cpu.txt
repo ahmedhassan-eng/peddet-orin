@@ -34,7 +34,7 @@ pygments==2.21.0
 setuptools==84.2.1
 sympy==1.14.0
 typing_extensions==4.16.0
-filelock==4.2.10
+filelock==4.3.0
 # Transitive dependencies whose newest release differs by Python version.
 networkx==3.7; python_version >= "3.12"
 networkx==3.6.1; python_version == "3.11"
